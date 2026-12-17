@@ -32,6 +32,9 @@ if ($LASTEXITCODE -ne 0) { throw "Unit tests failed!" }
 Write-Host "[2/3] Exporting Immune Vector ($VerSuffix) Windows 64-bit standalone..." -ForegroundColor Cyan
 & $GodotExe --headless --path "$ProjectDir" --export-release "Windows Desktop" "$StageDir\ImmuneVector.exe"
 if ($LASTEXITCODE -ne 0) { throw "Godot Windows Desktop export failed with exit code $LASTEXITCODE" }
+if (-not (Test-Path "$StageDir\data_ImmuneVector_windows_x86_64\ImmuneVector.dll")) {
+    throw "Export missing data_ImmuneVector_windows_x86_64\ImmuneVector.dll! Check C# Release build errors."
+}
 
 Write-Host "[3/3] Packaging standalone ZIP for itch.io..." -ForegroundColor Cyan
 $ZipVer = "$ProjectDir\dist\ImmuneVector_${VerSuffix}_Win64.zip"

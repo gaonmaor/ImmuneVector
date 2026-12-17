@@ -152,11 +152,14 @@ namespace ImmuneVector
 
             SyncModalForPhase(_sim.Phase);
 
+#if DEBUG
             if (_captureQueue.Count > 0)
             {
                 BeginNextCapture();
             }
-            else if (!skipSplash)
+            else
+#endif
+            if (!skipSplash)
             {
                 _modalBackdrop.Visible = false;
                 _splash.StartSplash();
