@@ -595,10 +595,9 @@ namespace ImmuneVector
                 cleared >= 65f ? new Color(0.42f, 1.0f, 0.78f) : new Color(0.48f, 0.96f, 1.0f));
             _clearanceBar.SetProgress(cleared, caut, _sim.Config.ClearTargetPercent);
 
-            _lblScore.Text = $"{_sim.Score:N0}   ⬡ {_sim.Enzymes}";
+            _lblScore.Text = $"{_sim.Score:N0}   ENZ {_sim.Enzymes}";
 
-            string hearts = _sim.Lives > 0 ? new string('♥', Math.Min(_sim.Lives, 5)) : "—";
-            _lblLives.Text = hearts;
+            _lblLives.Text = $"HP {_sim.Lives}";
 
             int shieldPct = (int)MathF.Round(_sim.Player.Shield);
             _lblShield.Text = $"SHD {shieldPct}%";
@@ -608,14 +607,14 @@ namespace ImmuneVector
             bool clotReady = _sim.Player.ClotPulseCooldownTimer <= 0.05f;
             _lblClot.Text = _sim.Player.ClotPulseTimer > 0f
                 ? "CLOT ON"
-                : clotReady ? "CLOT ●" : $"CLOT {_sim.Player.ClotPulseCooldownTimer:0}s";
+                : clotReady ? "CLOT RDY" : $"CLOT {_sim.Player.ClotPulseCooldownTimer:0}s";
             _lblClot.AddThemeColorOverride("font_color",
                 clotReady || _sim.Player.ClotPulseTimer > 0f
                     ? new Color(0.32f, 1.0f, 0.78f)
                     : new Color(0.60f, 0.68f, 0.75f));
 
             var chips = new List<string>(5);
-            if (_sim.IsFeverActive) chips.Add($"⚡ FEVER x2 {_sim.FeverTimer:0.0}s");
+            if (_sim.IsFeverActive) chips.Add($"FEVER x2 {_sim.FeverTimer:0.0}s");
             if (_sim.ComboChain >= 2) chips.Add($"x{_sim.ComboChain}");
             if (_sim.IsCryoFrozen) chips.Add($"CRYO {_sim.CryoStasisTimer:0.0}s");
             if (_sim.Player.AntibodyLaserTimer > 0f) chips.Add($"LASR {_sim.Player.AntibodyLaserTimer:0.0}s");
@@ -624,7 +623,7 @@ namespace ImmuneVector
             if (_sim.IsBossEnraged) chips.Add("ENRAGED");
 
             _lblBuffs.Visible = chips.Count > 0;
-            _lblBuffs.Text = string.Join("  ·  ", chips);
+            _lblBuffs.Text = string.Join("  |  ", chips);
             _lblBuffs.AddThemeColorOverride("font_color",
                 _sim.IsFeverActive ? new Color(1.0f, 0.92f, 0.32f)
                 : _sim.IsBossEnraged ? new Color(1.0f, 0.42f, 0.52f)
@@ -684,8 +683,8 @@ namespace ImmuneVector
                     _modalInfoBox.Visible = false;
                     _modalTitle.Text = "IMMUNE VECTOR";
                     _modalTitle.AddThemeColorOverride("font_color", new Color(0.42f, 0.98f, 1.0f));
-                    _modalSubtitle.Text = $"SLICE · CAUTERIZE · PURIFY   ({GameVersion})";
-                    _btnPrimary.Text = "▶   PLAY";
+                    _modalSubtitle.Text = $"SLICE - CAUTERIZE - PURIFY  ({GameVersion})";
+                    _btnPrimary.Text = "PLAY";
                     _btnSecondary.Visible = false;
                     break;
 
@@ -693,9 +692,9 @@ namespace ImmuneVector
                     _modalInfoBox.Visible = false;
                     _modalTitle.Text = "PAUSED";
                     _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.88f, 0.42f));
-                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  ·  {_sim.Board.ClearedPercent:0}%  ·  {_sim.Score:N0} PTS";
-                    _btnPrimary.Text = "▶   RESUME";
-                    _btnSecondary.Text = "↺   RESTART";
+                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0}%  |  {_sim.Score:N0} PTS";
+                    _btnPrimary.Text = "RESUME";
+                    _btnSecondary.Text = "RESTART";
                     _btnSecondary.Visible = true;
                     break;
 
@@ -704,10 +703,10 @@ namespace ImmuneVector
                     string rank = _sim.Board.ClearedPercent >= 90f ? "S-RANK PURIFIED!" : "SECTOR CLEAR!";
                     _modalTitle.Text = rank;
                     _modalTitle.AddThemeColorOverride("font_color", new Color(0.36f, 1.0f, 0.78f));
-                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  ·  {_sim.Board.ClearedPercent:0.0}% RECLAIMED";
-                    _modalBody.Text = $"SCORE {_sim.Score:N0}   ·   ⬡ {_sim.Enzymes}   ·   SEALED {_sim.Board.CauterizedPercent:0}%";
-                    _btnPrimary.Text = $"▶   STAGE {_sim.StageNumber + 1}";
-                    _btnSecondary.Text = "↺   NEW RUN";
+                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0.0}% RECLAIMED";
+                    _modalBody.Text = $"SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   SEALED {_sim.Board.CauterizedPercent:0}%";
+                    _btnPrimary.Text = $"NEXT STAGE ({_sim.StageNumber + 1})";
+                    _btnSecondary.Text = "NEW RUN";
                     _btnSecondary.Visible = true;
                     break;
 
@@ -716,8 +715,8 @@ namespace ImmuneVector
                     _modalTitle.Text = "NANOBOT LOST";
                     _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.34f, 0.44f));
                     _modalSubtitle.Text = _sim.LastKillInfo != null ? _sim.LastKillInfo.CauseSummary : $"STAGE {_sim.StageNumber}";
-                    _modalBody.Text = $"SCORE {_sim.Score:N0}   ·   ⬡ {_sim.Enzymes}   ·   {_sim.Board.ClearedPercent:0}% CLEARED";
-                    _btnPrimary.Text = "▶   PLAY AGAIN";
+                    _modalBody.Text = $"SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   {_sim.Board.ClearedPercent:0}% CLEARED";
+                    _btnPrimary.Text = "PLAY AGAIN";
                     _btnSecondary.Visible = false;
                     break;
             }
@@ -785,10 +784,10 @@ namespace ImmuneVector
             midCol.AddThemeConstantOverride("separation", 2);
             var statusRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
             statusRow.AddThemeConstantOverride("separation", 16);
-            _lblScore = CreateHudLabel("0   ⬡ 0", 16, Colors.White, bold: true);
-            _lblLives = CreateHudLabel("♥♥♥", 16, new Color(1.0f, 0.36f, 0.50f), bold: true);
+            _lblScore = CreateHudLabel("0   ENZ 0", 16, Colors.White, bold: true);
+            _lblLives = CreateHudLabel("HP 3", 16, new Color(1.0f, 0.36f, 0.50f), bold: true);
             _lblShield = CreateHudLabel("SHD 100%", 13, new Color(0.38f, 0.95f, 1.0f), bold: true);
-            _lblClot = CreateHudLabel("CLOT ●", 13, new Color(0.32f, 1.0f, 0.78f), bold: true);
+            _lblClot = CreateHudLabel("CLOT RDY", 13, new Color(0.32f, 1.0f, 0.78f), bold: true);
             statusRow.AddChild(_lblScore);
             statusRow.AddChild(_lblLives);
             statusRow.AddChild(_lblShield);
@@ -799,8 +798,8 @@ namespace ImmuneVector
             midCol.AddChild(_lblBuffs);
             topHBox.AddChild(midCol);
 
-            _btnPause = CreateGlassButton("❚❚", 38);
-            _btnPause.CustomMinimumSize = new Vector2(56, 38);
+            _btnPause = CreateGlassButton("PAUSE", 38);
+            _btnPause.CustomMinimumSize = new Vector2(82, 38);
             _btnPause.Pressed += () => _input.QueuePauseFromUi();
             topHBox.AddChild(_btnPause);
 
@@ -943,7 +942,7 @@ namespace ImmuneVector
             _btnTouchSteer.Pressed += ToggleTouchSteeringMode;
             _btnHaptics = CreateGlassButton(string.Empty, 40);
             _btnHaptics.Pressed += ToggleHaptics;
-            _btnSettingsBack = CreateGlassButton("←   BACK", 44, primary: true);
+            _btnSettingsBack = CreateGlassButton("BACK", 44, primary: true);
             _btnSettingsBack.Pressed += () => { _modalPage = ModalSubPage.Main; SyncModalForPhase(_sim.Phase); };
 
             _pageSettings.AddChild(audioRow);
@@ -971,20 +970,20 @@ namespace ImmuneVector
             var colViruses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colViruses.AddThemeConstantOverride("separation", 4);
             colViruses.AddChild(CreateHudLabel("VIRUSES", 13, new Color(0.45f, 0.98f, 1.0f), bold: true));
-            AddCompactRow(colViruses, "● Flagella Mite — Fast swimmer", new Color(1.0f, 0.44f, 0.82f));
-            AddCompactRow(colViruses, "● T4 Phage — Trail lunger", new Color(1.0f, 0.58f, 0.28f));
-            AddCompactRow(colViruses, "● Corona — Spore spitter", new Color(0.58f, 1.0f, 0.36f));
-            AddCompactRow(colViruses, "● Mitosis — Splits in 2", new Color(0.82f, 0.54f, 1.0f));
-            AddCompactRow(colViruses, "● Necro Worm — Gnaws walls", new Color(1.0f, 0.36f, 0.46f));
+            AddCompactRow(colViruses, "* Flagella Mite - Fast swimmer", new Color(1.0f, 0.44f, 0.82f));
+            AddCompactRow(colViruses, "* T4 Phage - Trail lunger", new Color(1.0f, 0.58f, 0.28f));
+            AddCompactRow(colViruses, "* Corona - Spore spitter", new Color(0.58f, 1.0f, 0.36f));
+            AddCompactRow(colViruses, "* Mitosis - Splits in 2", new Color(0.82f, 0.54f, 1.0f));
+            AddCompactRow(colViruses, "* Necro Worm - Gnaws walls", new Color(1.0f, 0.36f, 0.46f));
 
             var colNodes = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colNodes.AddThemeConstantOverride("separation", 4);
             colNodes.AddChild(CreateHudLabel("BIO-NODES", 13, new Color(1.0f, 0.88f, 0.42f), bold: true));
-            AddCompactRow(colNodes, "⬡ CRYO — Freeze all", new Color(0.38f, 0.94f, 1.0f));
-            AddCompactRow(colNodes, "⬡ LASR — Wall laser", new Color(1.0f, 0.52f, 0.28f));
-            AddCompactRow(colNodes, "⬡ HYPR — Turbo + Seal", new Color(1.0f, 0.86f, 0.30f));
-            AddCompactRow(colNodes, "⬡ CLOT — 1-hit shield", new Color(0.36f, 1.0f, 0.72f));
-            AddCompactRow(colNodes, "⬡ BOMB / TURT — Purge / Turret", new Color(0.86f, 0.52f, 1.0f));
+            AddCompactRow(colNodes, "[CRYO] Freeze all threats", new Color(0.38f, 0.94f, 1.0f));
+            AddCompactRow(colNodes, "[LASR] Wall auto-laser", new Color(1.0f, 0.52f, 0.28f));
+            AddCompactRow(colNodes, "[HYPR] Turbo + Auto-Seal", new Color(1.0f, 0.86f, 0.30f));
+            AddCompactRow(colNodes, "[CLOT] 1-hit trail shield", new Color(0.36f, 1.0f, 0.72f));
+            AddCompactRow(colNodes, "[BOMB / TURT] Purge / Turret", new Color(0.86f, 0.52f, 1.0f));
 
             gCols.AddChild(colViruses);
             gCols.AddChild(colNodes);
@@ -992,11 +991,11 @@ namespace ImmuneVector
             guideBox.AddChild(gMargin);
             _pageGuide.AddChild(guideBox);
 
-            _btnGuideBack = CreateGlassButton("←   BACK", 44, primary: true);
+            _btnGuideBack = CreateGlassButton("BACK", 44, primary: true);
             _btnGuideBack.Pressed += () => { _modalPage = ModalSubPage.Main; SyncModalForPhase(_sim.Phase); };
             _pageGuide.AddChild(_btnGuideBack);
 
-            _modalFooter = CreateHudLabel($"≥15% CUTS SEAL PERMANENTLY   ·   3x COMBO = FEVER x2", 12, new Color(0.60f, 0.78f, 0.90f, 0.85f));
+            _modalFooter = CreateHudLabel(">=15% CUTS SEAL PERMANENTLY  |  3x COMBO = FEVER x2", 12, new Color(0.60f, 0.78f, 0.90f, 0.85f));
             _modalFooter.HorizontalAlignment = HorizontalAlignment.Center;
             rootVBox.AddChild(_modalFooter);
         }

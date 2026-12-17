@@ -27,7 +27,7 @@ window/size/viewport_height=720
 window/size/mode=0
 window/dpi/allow_hidpi.web=false
 window/stretch/mode="canvas_items"
-window/stretch/aspect="ignore"
+window/stretch/aspect="expand"
 window/handheld/orientation=6
 
 [dotnet]

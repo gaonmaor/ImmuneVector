@@ -5,7 +5,11 @@
 * **Project URL slug:** `immune-vector`
 * **Short description / tagline:** `A modern bioluminescent microscopic Volfied — carve infected organs, cauterize viral colonies, and outsmart 5 distinct virus species.`
 * **Classification:** `Games`
-* **Kind of project:** `Downloadable`
+* **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP!)*
+* **Embed options (itch.io HTML5):**
+  * Upload `dist/ImmuneVector_v0.3.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
+  * Viewport dimensions: `1280 × 720` (or `960 × 600`), check **"Mobile friendly"**, **"Automatically start on page load"** (optional), and **"Fullscreen button"**!
+  * **SharedArrayBuffer:** Leave **UNCHECKED** (our build is single-threaded AOT WASM — works everywhere with zero header restrictions!)
 * **Release status:** `In development` *(First Drop v0.3.0)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
 * **Genre:** `Action` *(or `Arcade`)*
@@ -73,7 +77,9 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 ## 3. Ready-to-Upload Media Assets
 * **Cover Image (`630×500`):** `store_kit/itch/immune_vector_cover_630x500.png`
 * **Studio Avatar (`512×512`):** `store_kit/itch/wonky_wolf_avatar_512x512.png`
-* **Build File:** `dist/ImmuneVector_v0.3.0_Win64.zip`
+* **Build Files:**
+  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.3.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
+  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.3.0_Win64.zip`
 * **Screenshots:**
   1. `store_kit/screenshots/01_title_menu.png`
   2. `store_kit/screenshots/02_action_viruses.png`

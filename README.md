@@ -30,4 +30,5 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
 - **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.3.0_Win64.zip`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.3.0_Web_HTML5.zip`.
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

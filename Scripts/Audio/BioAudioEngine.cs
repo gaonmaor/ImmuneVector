@@ -1,16 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Godot;
 
 namespace ImmuneVector.Audio
 {
     /// <summary>
     /// Procedural dark-field synthwave music & arcade SFX engine.
-    /// Zero external audio files — generates seamless looping Title & Action synthwave tracks
-    /// plus tactile escalating chimes, graze sparks, Fever fanfare, and Wonky Wolf splash cues.
+    /// Desktop/Android: plays cached 16-bit PCM AudioStreamWav natively via Godot AudioStreamPlayer.
+    /// WebAssembly (itch.io browser): bridges identical PCM clips directly to hardware-thread Web Audio API
+    /// (window.__ivWebAudio) so music and SFX play smoothly with zero crackles in single-threaded WASM!
     /// </summary>
     public partial class BioAudioEngine : Node
     {
+        private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
+
         public bool SfxMuted { get; set; }
         public bool MusicMuted
         {
@@ -18,6 +22,12 @@ namespace ImmuneVector.Audio
             set
             {
                 _musicMuted = value;
+                if (IsWeb)
+                {
+                    if (_musicMuted)
+                        JavaScriptBridge.Eval("window.__ivWebAudio&&window.__ivWebAudio.stopMusic();");
+                    return;
+                }
                 if (_musicPlayer != null)
                 {
                     if (_musicMuted) _musicPlayer.Stop();
@@ -37,6 +47,11 @@ namespace ImmuneVector.Audio
         private AudioStreamWav _musicAction = null!;
         private AudioStreamWav? _activeMusicTrack;
 
+        private string _webMusicId = string.Empty;
+        private float _webMusicGain = 0.30f;
+        private float _webMusicPitch = 1.0f;
+        private float _webStateSyncTimer;
+
         private static readonly float[] HealingChordFreqs = { 392f, 523.25f, 659.25f };
         private static readonly float[] BioNodeArpFreqs = { 523.25f, 659.25f, 783.99f, 1046.5f };
         private static readonly float[] FeverArpFreqs = { 587.33f, 739.99f, 880f, 1174.66f, 1479.98f };
@@ -44,23 +59,67 @@ namespace ImmuneVector.Audio
 
         public override void _Ready()
         {
-            for (int i = 0; i < 14; i++)
+            if (!IsWeb)
             {
-                var p = new AudioStreamPlayer();
-                AddChild(p);
-                _pool.Add(p);
+                for (int i = 0; i < 14; i++)
+                {
+                    var p = new AudioStreamPlayer();
+                    AddChild(p);
+                    _pool.Add(p);
+                }
+
+                _musicPlayer = new AudioStreamPlayer { VolumeDb = -10f };
+                AddChild(_musicPlayer);
             }
 
-            _musicPlayer = new AudioStreamPlayer { VolumeDb = -10f };
-            AddChild(_musicPlayer);
-
             BuildClips();
-            _musicTitle = SynthTitleMusic();
-            _musicAction = SynthActionMusic();
+            _musicTitle = RegisterMusic("music_title", SynthTitleMusicPcm());
+            _musicAction = RegisterMusic("music_action", SynthActionMusicPcm());
         }
 
         public void SetMusicState(bool inGameplay, bool paused, bool fever, bool enraged, bool splashActive)
         {
+            if (IsWeb)
+            {
+                if (splashActive || _musicMuted)
+                {
+                    if (!string.IsNullOrEmpty(_webMusicId))
+                    {
+                        _webMusicId = string.Empty;
+                        JavaScriptBridge.Eval("window.__ivWebAudio&&window.__ivWebAudio.stopMusic();");
+                    }
+                    return;
+                }
+
+                string desiredId = inGameplay ? "music_action" : "music_title";
+                float targetGain = paused ? 0.14f : (inGameplay ? (fever ? 0.44f : 0.34f) : 0.28f);
+                float targetPitch = !inGameplay ? 1.0f : (fever ? 1.07f : (enraged ? 1.04f : 1.0f));
+
+                if (_webMusicId != desiredId)
+                {
+                    _webMusicId = desiredId;
+                    _webMusicGain = targetGain;
+                    _webMusicPitch = targetPitch;
+                    string g = targetGain.ToString("F3", CultureInfo.InvariantCulture);
+                    string p = targetPitch.ToString("F3", CultureInfo.InvariantCulture);
+                    JavaScriptBridge.Eval($"window.__ivWebAudio&&window.__ivWebAudio.playMusic('{desiredId}',{g},{p});");
+                }
+                else
+                {
+                    _webStateSyncTimer += 0.016f;
+                    if (_webStateSyncTimer >= 0.12f || MathF.Abs(targetGain - _webMusicGain) > 0.02f || MathF.Abs(targetPitch - _webMusicPitch) > 0.01f)
+                    {
+                        _webStateSyncTimer = 0f;
+                        _webMusicGain = targetGain;
+                        _webMusicPitch = targetPitch;
+                        string g = targetGain.ToString("F3", CultureInfo.InvariantCulture);
+                        string p = targetPitch.ToString("F3", CultureInfo.InvariantCulture);
+                        JavaScriptBridge.Eval($"window.__ivWebAudio&&window.__ivWebAudio.setMusicState({g},{p},false);");
+                    }
+                }
+                return;
+            }
+
             if (_musicPlayer == null) return;
 
             if (splashActive || _musicMuted)
@@ -78,14 +137,25 @@ namespace ImmuneVector.Audio
             }
 
             float targetDb = paused ? -17f : (inGameplay ? (fever ? -7.5f : -9.5f) : -11.5f);
-            float targetPitch = !inGameplay ? 1.0f : (fever ? 1.07f : (enraged ? 1.04f : 1.0f));
+            float targetP = !inGameplay ? 1.0f : (fever ? 1.07f : (enraged ? 1.04f : 1.0f));
             _musicPlayer.VolumeDb = Mathf.Lerp(_musicPlayer.VolumeDb, targetDb, 0.12f);
-            _musicPlayer.PitchScale = Mathf.Lerp(_musicPlayer.PitchScale, targetPitch, 0.08f);
+            _musicPlayer.PitchScale = Mathf.Lerp(_musicPlayer.PitchScale, targetP, 0.08f);
         }
 
         public void Play(string name, float volumeDb = -6f, float pitchScale = 1.0f)
         {
-            if (SfxMuted || !_clips.TryGetValue(name, out var clip) || _pool.Count == 0)
+            if (SfxMuted) return;
+
+            if (IsWeb)
+            {
+                float gain = Math.Clamp(MathF.Pow(10f, volumeDb / 20f), 0.02f, 1.25f);
+                string g = gain.ToString("F3", CultureInfo.InvariantCulture);
+                string p = Math.Clamp(pitchScale, 0.5f, 2.2f).ToString("F3", CultureInfo.InvariantCulture);
+                JavaScriptBridge.Eval($"window.__ivWebAudio&&window.__ivWebAudio.playSfx('{name}',{g},{p});");
+                return;
+            }
+
+            if (!_clips.TryGetValue(name, out var clip) || _pool.Count == 0)
                 return;
 
             AudioStreamPlayer player = _pool[_poolCursor];
@@ -98,30 +168,58 @@ namespace ImmuneVector.Audio
 
         private void BuildClips()
         {
-            _clips["turn_snap"] = SynthTone(0.032f, 880f, 1140f, 0.16f, wave: 0);
-            _clips["healing_cut"] = SynthChord(0.24f, HealingChordFreqs, 0.34f);
-            _clips["cauterize_cut"] = SynthCauterize(0.46f);
-            _clips["virus_excised"] = SynthTone(0.11f, 520f, 1380f, 0.30f, wave: 0);
-            _clips["enzyme_collect"] = SynthTone(0.085f, 880f, 1520f, 0.25f, wave: 0);
-            _clips["graze"] = SynthTone(0.075f, 1480f, 2240f, 0.24f, wave: 1);
-            _clips["fever_start"] = SynthArp(0.45f, FeverArpFreqs, 0.38f);
-            _clips["bionode_pickup"] = SynthArp(0.32f, BioNodeArpFreqs, 0.34f);
-            _clips["lysosome_bomb"] = SynthLysosome(0.55f);
-            _clips["laser_shot"] = SynthTone(0.075f, 1280f, 460f, 0.22f, wave: 1);
-            _clips["turret_fire"] = SynthTone(0.085f, 980f, 380f, 0.20f, wave: 0);
-            _clips["boss_shot"] = SynthTone(0.11f, 340f, 160f, 0.22f, wave: 2);
-            _clips["mitosis_split"] = SynthPulse(0.24f, 320f, 580f, 0.26f);
-            _clips["clot_pulse"] = SynthTone(0.22f, 260f, 620f, 0.32f, wave: 1);
-            _clips["shield_deflect"] = SynthTone(0.14f, 720f, 340f, 0.32f, wave: 1);
-            _clips["regrowth_warn"] = SynthPulse(0.30f, 210f, 275f, 0.28f);
-            _clips["fuse_ignite"] = SynthTone(0.18f, 960f, 1480f, 0.26f, wave: 2);
-            _clips["player_hit"] = SynthHit(0.36f);
-            _clips["stage_clear"] = SynthArp(0.62f, StageClearArpFreqs, 0.38f);
-            _clips["wolf_howl"] = SynthWolfHowl(1.28f);
-            _clips["nose_plop"] = SynthNosePlop(1.15f);
+            RegisterClip("turn_snap", SynthTonePcm(0.032f, 880f, 1140f, 0.16f, wave: 0));
+            RegisterClip("healing_cut", SynthChordPcm(0.24f, HealingChordFreqs, 0.34f));
+            RegisterClip("cauterize_cut", SynthCauterizePcm(0.46f));
+            RegisterClip("virus_excised", SynthTonePcm(0.11f, 520f, 1380f, 0.30f, wave: 0));
+            RegisterClip("enzyme_collect", SynthTonePcm(0.085f, 880f, 1520f, 0.25f, wave: 0));
+            RegisterClip("graze", SynthTonePcm(0.075f, 1480f, 2240f, 0.24f, wave: 1));
+            RegisterClip("fever_start", SynthArpPcm(0.45f, FeverArpFreqs, 0.38f));
+            RegisterClip("bionode_pickup", SynthArpPcm(0.32f, BioNodeArpFreqs, 0.34f));
+            RegisterClip("lysosome_bomb", SynthLysosomePcm(0.55f));
+            RegisterClip("laser_shot", SynthTonePcm(0.075f, 1280f, 460f, 0.22f, wave: 1));
+            RegisterClip("turret_fire", SynthTonePcm(0.085f, 980f, 380f, 0.20f, wave: 0));
+            RegisterClip("boss_shot", SynthTonePcm(0.11f, 340f, 160f, 0.22f, wave: 2));
+            RegisterClip("mitosis_split", SynthPulsePcm(0.24f, 320f, 580f, 0.26f));
+            RegisterClip("clot_pulse", SynthTonePcm(0.22f, 260f, 620f, 0.32f, wave: 1));
+            RegisterClip("shield_deflect", SynthTonePcm(0.14f, 720f, 340f, 0.32f, wave: 1));
+            RegisterClip("regrowth_warn", SynthPulsePcm(0.30f, 210f, 275f, 0.28f));
+            RegisterClip("fuse_ignite", SynthTonePcm(0.18f, 960f, 1480f, 0.26f, wave: 2));
+            RegisterClip("player_hit", SynthHitPcm(0.36f));
+            RegisterClip("stage_clear", SynthArpPcm(0.62f, StageClearArpFreqs, 0.38f));
+            RegisterClip("wolf_howl", SynthWolfHowlPcm(1.28f));
+            RegisterClip("nose_plop", SynthNosePlopPcm(1.15f));
         }
 
-        private static AudioStreamWav CreateWav(short[] pcm, bool loop = false)
+        private void RegisterClip(string id, short[] pcm)
+        {
+            if (IsWeb)
+            {
+                RegisterWebPcm(id, pcm);
+                return;
+            }
+            _clips[id] = CreateWav(pcm, loop: false);
+        }
+
+        private AudioStreamWav RegisterMusic(string id, short[] pcm)
+        {
+            if (IsWeb)
+            {
+                RegisterWebPcm(id, pcm);
+                return new AudioStreamWav();
+            }
+            return CreateWav(pcm, loop: true);
+        }
+
+        private static void RegisterWebPcm(string id, short[] pcm)
+        {
+            byte[] bytes = new byte[pcm.Length * 2];
+            Buffer.BlockCopy(pcm, 0, bytes, 0, bytes.Length);
+            string b64 = Convert.ToBase64String(bytes);
+            JavaScriptBridge.Eval($"window.__ivWebAudio&&window.__ivWebAudio.register('{id}','{b64}',{SampleRate});");
+        }
+
+        private static AudioStreamWav CreateWav(short[] pcm, bool loop)
         {
             byte[] bytes = new byte[pcm.Length * 2];
             Buffer.BlockCopy(pcm, 0, bytes, 0, bytes.Length);
@@ -141,24 +239,20 @@ namespace ImmuneVector.Audio
             return wav;
         }
 
-        /// <summary>
-        /// Dreamy 100 BPM bioluminescent synthwave loop (4 bars = 9.6s) for Title & Menu screens.
-        /// </summary>
-        private static AudioStreamWav SynthTitleMusic()
+        private static short[] SynthTitleMusicPcm()
         {
             const float bpm = 100f;
             float beatSec = 60f / bpm;
-            float totalSec = beatSec * 16f;
-            int count = (int)(SampleRate * totalSec);
+            int count = (int)(SampleRate * beatSec * 16f);
             short[] pcm = new short[count];
 
-            float[] bassRoots = { 73.42f, 58.27f, 87.31f, 65.41f }; // D2, Bb1, F2, C2
+            float[] bassRoots = { 73.42f, 58.27f, 87.31f, 65.41f };
             float[][] arpChords =
             {
-                new[] { 293.66f, 349.23f, 440.00f, 523.25f }, // Dm7
-                new[] { 233.08f, 293.66f, 349.23f, 440.00f }, // Bbmaj7
-                new[] { 261.63f, 349.23f, 440.00f, 523.25f }, // F
-                new[] { 261.63f, 329.63f, 392.00f, 523.25f }  // C
+                new[] { 293.66f, 349.23f, 440.00f, 523.25f },
+                new[] { 233.08f, 293.66f, 349.23f, 440.00f },
+                new[] { 261.63f, 349.23f, 440.00f, 523.25f },
+                new[] { 261.63f, 329.63f, 392.00f, 523.25f }
             };
 
             double bassPh = 0.0, padPh1 = 0.0, padPh2 = 0.0, arpPh = 0.0;
@@ -174,16 +268,13 @@ namespace ImmuneVector.Audio
                 bassPh += 2.0 * Math.PI * bassF / SampleRate;
                 padPh1 += 2.0 * Math.PI * (bassF * 2.005f) / SampleRate;
                 padPh2 += 2.0 * Math.PI * (bassF * 2.995f) / SampleRate;
+                arpPh += 2.0 * Math.PI * arpChords[bar][eighthIdx] / SampleRate;
 
-                float arpF = arpChords[bar][eighthIdx];
-                arpPh += 2.0 * Math.PI * arpF / SampleRate;
-
-                float pad = (MathF.Sin((float)bassPh) * 0.45f + MathF.Sin((float)padPh1) * 0.25f + MathF.Sin((float)padPh2) * 0.16f);
+                float pad = MathF.Sin((float)bassPh) * 0.45f + MathF.Sin((float)padPh1) * 0.25f + MathF.Sin((float)padPh2) * 0.16f;
                 float pulse = 0.72f + 0.28f * MathF.Sin(beatPos * MathF.PI * 2f);
                 float arpEnv = MathF.Min(1f, subBeat * 24f) * MathF.Exp(-subBeat * 5.2f);
                 float arp = (MathF.Sin((float)arpPh) * 0.75f + MathF.Sin((float)arpPh * 2f) * 0.25f) * arpEnv * 0.34f;
 
-                // Soft heartbeat sub-kick on beats 0 & 2
                 float b2 = beatPos % 2f;
                 float kick = b2 < 0.18f
                     ? MathF.Sin(2f * MathF.PI * (92f - 52f * (b2 / 0.18f)) * b2) * MathF.Exp(-b2 * 18f) * 0.36f
@@ -192,24 +283,18 @@ namespace ImmuneVector.Audio
                 float mix = MathF.Tanh((pad * pulse * 0.42f + arp + kick) * 1.05f) * 0.58f;
                 pcm[i] = (short)(Math.Clamp(mix, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm, loop: true);
+            return pcm;
         }
 
-        /// <summary>
-        /// Energetic 128 BPM retro-futurist arcade synthwave loop (8 bars = 15s) for active gameplay!
-        /// </summary>
-        private static AudioStreamWav SynthActionMusic()
+        private static short[] SynthActionMusicPcm()
         {
             const float bpm = 128f;
             float beatSec = 60f / bpm;
-            float totalSec = beatSec * 32f;
-            int count = (int)(SampleRate * totalSec);
+            int count = (int)(SampleRate * beatSec * 32f);
             short[] pcm = new short[count];
             var rng = new Random(707);
 
-            // 8-bar arcade bass progression (D minor synthwave)
             float[] bassProg = { 73.42f, 73.42f, 58.27f, 65.41f, 73.42f, 87.31f, 65.41f, 82.41f };
-            // Catchy 16-step melody motif (Hz; 0 = rest)
             float[] leadNotes =
             {
                 587.33f, 0f, 698.46f, 587.33f, 880.00f, 0f, 783.99f, 698.46f,
@@ -229,12 +314,10 @@ namespace ImmuneVector.Audio
                 int step16 = (int)(beatPos * 2f) % 16;
                 int arpIdx = (int)(beatPos * 4f) % arpScale.Length;
 
-                // 1. Punchy 4-on-the-floor kick
                 float kick = inBeat < 0.14f
                     ? MathF.Sin(2f * MathF.PI * (128f - 82f * (inBeat / 0.14f)) * inBeat) * MathF.Exp(-inBeat * 22f) * 0.56f
                     : 0f;
 
-                // 2. Crisp offbeat hi-hat & snare on beats 1 & 3
                 float white = (float)rng.NextDouble() * 2f - 1f;
                 float hat = (inEighth >= 0.5f && inEighth < 0.62f)
                     ? white * MathF.Exp(-(inEighth - 0.5f) * 38f) * 0.14f
@@ -244,20 +327,17 @@ namespace ImmuneVector.Audio
                     ? (white * 0.26f + MathF.Sin(2f * MathF.PI * 210f * inBeat) * 0.18f) * MathF.Exp(-inBeat * 20f)
                     : 0f;
 
-                // 3. Driving 8th-note synthwave bassline (saw-like warm harmonics)
                 float bassF = bassProg[bar] * (inEighth >= 0.5f ? 2.0f : 1.0f);
                 bassPh += 2.0 * Math.PI * bassF / SampleRate;
                 float bassWave = MathF.Sin((float)bassPh) * 0.65f + MathF.Sin((float)bassPh * 2f) * 0.25f + MathF.Sign(MathF.Sin((float)bassPh)) * 0.12f;
                 float bassEnv = MathF.Min(1f, inEighth * 22f) * MathF.Exp(-inEighth * 3.8f);
                 float bass = bassWave * bassEnv * 0.36f;
 
-                // 4. Sparkling 16th-note background arpeggio
                 float arpF = arpScale[arpIdx] * (bar >= 4 ? 1.0f : 0.5f);
                 arpPh += 2.0 * Math.PI * arpF / SampleRate;
                 float arpEnv = MathF.Min(1f, inSixteenth * 24f) * MathF.Exp(-inSixteenth * 6.5f);
                 float arp = MathF.Sin((float)arpPh) * arpEnv * 0.16f;
 
-                // 5. Arcade synth lead melody (plays on bars 2-3 and 6-7 for dynamic breathing!)
                 float lead = 0f;
                 if (bar == 2 || bar == 3 || bar == 6 || bar == 7)
                 {
@@ -273,35 +353,32 @@ namespace ImmuneVector.Audio
                 float mix = MathF.Tanh((kick + snare + hat + bass + arp + lead) * 1.1f) * 0.62f;
                 pcm[i] = (short)(Math.Clamp(mix, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm, loop: true);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthTone(float duration, float startHz, float endHz, float gain, int wave)
+        private static short[] SynthTonePcm(float duration, float startHz, float endHz, float gain, int wave)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
             double phase = 0.0;
-
             for (int i = 0; i < count; i++)
             {
                 float t = (float)i / count;
                 float freq = startHz + (endHz - startHz) * t;
                 phase += 2.0 * Math.PI * freq / SampleRate;
-
                 float sample = wave switch
                 {
                     1 => MathF.Sign(MathF.Sin((float)phase)) * 0.45f + MathF.Sin((float)phase) * 0.55f,
                     2 => ((float)(phase / Math.PI) % 2f) - 1f,
                     _ => MathF.Sin((float)phase)
                 };
-
                 float env = MathF.Sin(MathF.Min(1f, t * 10f) * MathF.PI * 0.5f) * (1f - t) * (1f - t);
                 pcm[i] = (short)(Math.Clamp(sample * env * gain, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthChord(float duration, float[] freqs, float gain)
+        private static short[] SynthChordPcm(float duration, float[] freqs, float gain)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -316,10 +393,10 @@ namespace ImmuneVector.Audio
                 float env = MathF.Min(1f, t * 18f) * MathF.Pow(1f - t, 1.8f);
                 pcm[i] = (short)(Math.Clamp(sum * env * gain, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthCauterize(float duration)
+        private static short[] SynthCauterizePcm(float duration)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -335,10 +412,10 @@ namespace ImmuneVector.Audio
                 chime = (chime / chord.Length) * MathF.Min(1f, t * 14f) * MathF.Pow(1f - t, 1.5f) * 0.52f;
                 pcm[i] = (short)(Math.Clamp((sub + chime) * 0.85f, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthLysosome(float duration)
+        private static short[] SynthLysosomePcm(float duration)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -351,10 +428,10 @@ namespace ImmuneVector.Audio
                 float env = MathF.Min(1f, t * 20f) * MathF.Pow(1f - t, 1.2f);
                 pcm[i] = (short)(Math.Clamp((sweep + boom) * env * 0.85f, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthArp(float duration, float[] notes, float gain)
+        private static short[] SynthArpPcm(float duration, float[] notes, float gain)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -369,10 +446,10 @@ namespace ImmuneVector.Audio
                 float env = MathF.Min(1f, localT * 16f) * (1f - localT * 0.55f) * (1f - t * 0.35f);
                 pcm[i] = (short)(Math.Clamp(sig * env * gain, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthPulse(float duration, float f1, float f2, float gain)
+        private static short[] SynthPulsePcm(float duration, float f1, float f2, float gain)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -385,10 +462,10 @@ namespace ImmuneVector.Audio
                 float env = MathF.Sin(t * MathF.PI);
                 pcm[i] = (short)(Math.Clamp(sig * env * gain, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthHit(float duration)
+        private static short[] SynthHitPcm(float duration)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -402,10 +479,10 @@ namespace ImmuneVector.Audio
                 float env = MathF.Pow(1f - t, 1.4f);
                 pcm[i] = (short)(Math.Clamp((drop + noise) * env * 0.6f, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthWolfHowl(float duration)
+        private static short[] SynthWolfHowlPcm(float duration)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -427,10 +504,10 @@ namespace ImmuneVector.Audio
                 float s = MathF.Tanh(sig * 1.15f) * env * 0.56f;
                 pcm[i] = (short)(Math.Clamp(s, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
 
-        private static AudioStreamWav SynthNosePlop(float duration)
+        private static short[] SynthNosePlopPcm(float duration)
         {
             int count = Math.Max(1, (int)(SampleRate * duration));
             short[] pcm = new short[count];
@@ -468,7 +545,7 @@ namespace ImmuneVector.Audio
                 float s = MathF.Tanh((pop + slide + boing1 + plop2) * 1.15f) * 0.72f;
                 pcm[i] = (short)(Math.Clamp(s, -1f, 1f) * short.MaxValue);
             }
-            return CreateWav(pcm);
+            return pcm;
         }
     }
 }

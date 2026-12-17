@@ -1241,7 +1241,7 @@ namespace ImmuneVector.Core
                     TriggerPlayerDamage(
                         killerName: fromBoss ? "BOSS SPORE" : "CORONA SPIT",
                         causeSummary: fromBoss ? "HIT: BOSS SPORE" : "HIT: CORONA SPIT",
-                        counterTip: "≥15% cuts shatter nearby bolts!",
+                        counterTip: ">=15% cuts shatter nearby bolts!",
                         impactPos: impactPos,
                         killerPos: projPos,
                         wasTrailSever: true);
