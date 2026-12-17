@@ -15,6 +15,7 @@ namespace ImmuneVector.Core
         public List<BioTurretEntity> Turrets { get; } = new List<BioTurretEntity>();
         public List<PhageCrawler> Phages { get; } = new List<PhageCrawler>();
         public List<BioNodeEntity> BioNodes { get; } = new List<BioNodeEntity>();
+        public List<EnzymeGem> EnzymeGems { get; } = new List<EnzymeGem>();
         public ViralFuse Fuse { get; } = new ViralFuse();
         public RegrowthController Regrowth { get; } = new RegrowthController();
         public List<SimEvent> FrameEvents { get; } = new List<SimEvent>(24);
@@ -26,10 +27,15 @@ namespace ImmuneVector.Core
         public int Enzymes { get; private set; }
         public int ComboChain { get; private set; }
         public float ComboTimer { get; private set; }
+        public float FeverTimer { get; private set; }
         public float CryoStasisTimer { get; private set; }
         public float StageTimeSec { get; private set; }
         public float BioNodeSpawnTimer { get; private set; }
         public CutResult? LastCut { get; private set; }
+        public int GrazeCount { get; private set; }
+        private float _grazeCooldown;
+        private int _gemPitchStep;
+        private float _gemPitchResetTimer;
 
         // Kill-spotlight freeze state so the player ALWAYS sees exactly what killed them and where!
         public float HitFreezeTimer { get; private set; }
@@ -48,6 +54,7 @@ namespace ImmuneVector.Core
 
         public bool IsCryoFrozen => CryoStasisTimer > 0f;
         public bool IsBossEnraged => Board.ClearedPercent >= 50f;
+        public bool IsFeverActive => FeverTimer > 0f;
         public bool IsInHitFreeze => HitFreezeTimer > 0f && ActiveKillSpotlight != null;
 
         public GameSimulation(GameConfig? config = null, int seed = 1337)
@@ -95,9 +102,13 @@ namespace ImmuneVector.Core
 
             ComboChain = 0;
             ComboTimer = 0f;
+            FeverTimer = 0f;
             CryoStasisTimer = 0f;
             StageTimeSec = 0f;
             BioNodeSpawnTimer = 11.0f;
+            GrazeCount = 0;
+            _grazeCooldown = 0f;
+            _gemPitchStep = 0;
             LastCut = null;
             HitFreezeTimer = 0f;
             ActiveKillSpotlight = null;
@@ -109,6 +120,7 @@ namespace ImmuneVector.Core
             PlayerBolts.Clear();
             Turrets.Clear();
             Viruses.Clear();
+            EnzymeGems.Clear();
 
             Board.Reset();
             Player.Reset(Board, Config);
@@ -289,6 +301,18 @@ namespace ImmuneVector.Core
             if (CryoStasisTimer > 0f)
                 CryoStasisTimer = MathF.Max(0f, CryoStasisTimer - dt);
 
+            if (FeverTimer > 0f)
+                FeverTimer = MathF.Max(0f, FeverTimer - dt);
+
+            if (_grazeCooldown > 0f)
+                _grazeCooldown = MathF.Max(0f, _grazeCooldown - dt);
+
+            if (_gemPitchResetTimer > 0f)
+            {
+                _gemPitchResetTimer = MathF.Max(0f, _gemPitchResetTimer - dt);
+                if (_gemPitchResetTimer <= 0f) _gemPitchStep = 0;
+            }
+
             if (ComboTimer > 0f)
             {
                 ComboTimer = MathF.Max(0f, ComboTimer - dt);
@@ -305,7 +329,7 @@ namespace ImmuneVector.Core
                 }
             }
 
-            Player.Step(dt, input, Board, Config, out bool cutCompleted, out bool turnedCorner, out bool abilityActivated);
+            Player.Step(dt, input, Board, Config, out bool cutCompleted, out bool turnedCorner, out bool abilityActivated, IsFeverActive);
 
             if (turnedCorner)
                 FrameEvents.Add(new SimEvent { Kind = "turn_snap", Position = Player.VisualPos });
@@ -346,6 +370,9 @@ namespace ImmuneVector.Core
             UpdatePhages(dt);
             if (IsInHitFreeze || Phase != SimPhase.Playing) return;
 
+            UpdateEnzymeGems(dt);
+            UpdateNearMissGraze();
+
             for (int i = 0; i < BioNodes.Count; i++)
                 BioNodes[i].PulsePhase += dt * 3.4f;
 
@@ -353,6 +380,100 @@ namespace ImmuneVector.Core
                 Player.SnapToSafePerimeter(Board);
 
             UpdateTrailThreatTelemetry();
+        }
+
+        private void SpawnEnzymeBurst(Vec2 origin, int count, int valueEach = 3)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float a = (float)(_rng.NextDouble() * Math.PI * 2.0);
+                float spd = 12f + (float)_rng.NextDouble() * 18f;
+                EnzymeGems.Add(new EnzymeGem
+                {
+                    Position = origin,
+                    Velocity = new Vec2(MathF.Cos(a), MathF.Sin(a)) * spd,
+                    Value = valueEach
+                });
+            }
+        }
+
+        private void UpdateEnzymeGems(float dt)
+        {
+            for (int i = EnzymeGems.Count - 1; i >= 0; i--)
+            {
+                var g = EnzymeGems[i];
+                g.Age += dt;
+
+                // Brief radial scatter (0.22s), then snappy magnetic zip straight into Nanobot!
+                if (g.Age < 0.22f)
+                {
+                    g.Position += g.Velocity * dt;
+                    g.Velocity *= MathF.Pow(0.20f, dt);
+                }
+                else
+                {
+                    Vec2 toPlayer = Player.VisualPos - g.Position;
+                    float dist = toPlayer.Length;
+                    float pullSpd = 58f + g.Age * 55f;
+                    if (dist <= 2.4f || g.Age > 2.5f)
+                    {
+                        int mult = IsFeverActive ? 2 : 1;
+                        Enzymes += g.Value * mult;
+                        Score += g.Value * 35 * mult;
+                        _gemPitchStep = Math.Min(10, _gemPitchStep + 1);
+                        _gemPitchResetTimer = 0.65f;
+                        FrameEvents.Add(new SimEvent
+                        {
+                            Kind = "enzyme_collect",
+                            Position = Player.VisualPos,
+                            Value = _gemPitchStep
+                        });
+                        EnzymeGems.RemoveAt(i);
+                        continue;
+                    }
+                    g.Position += toPlayer.Normalized() * (pullSpd * dt);
+                }
+            }
+        }
+
+        private void UpdateNearMissGraze()
+        {
+            if (!Player.IsCutting || _grazeCooldown > 0f || Player.InvulnerableTimer > 0f) return;
+
+            for (int i = 0; i < Viruses.Count; i++)
+            {
+                var v = Viruses[i];
+                float d = MathF.Sqrt(Vec2.DistanceSquared(Player.VisualPos, v.Position));
+                float hitR = v.Radius * 0.68f;
+                if (d > hitR + 0.5f && d <= hitR + 4.4f)
+                {
+                    TriggerGraze(Player.VisualPos);
+                    return;
+                }
+            }
+
+            float bd = MathF.Sqrt(Vec2.DistanceSquared(Player.VisualPos, Boss.Position));
+            float bossHit = Boss.Radius * 0.70f;
+            if (bd > bossHit + 0.6f && bd <= bossHit + 5.2f)
+            {
+                TriggerGraze(Player.VisualPos);
+            }
+        }
+
+        private void TriggerGraze(Vec2 pos)
+        {
+            _grazeCooldown = 0.55f;
+            GrazeCount++;
+            int pts = IsFeverActive ? 300 : 150;
+            Score += pts;
+            Player.RestoreShield(8f, Config);
+            FrameEvents.Add(new SimEvent
+            {
+                Kind = "graze",
+                Position = pos,
+                Value = pts,
+                Label = $"GRAZE +{pts}"
+            });
         }
 
         private void FinishHitFreeze()
@@ -431,9 +552,11 @@ namespace ImmuneVector.Core
             _bossSeeds.Clear();
             _bossSeeds.Add(new GridPoint((int)Boss.Position.X, (int)Boss.Position.Y));
 
-            float threshold = Player.IsOverdriveActive
-                ? Config.OverdriveCauterizeThreshold
-                : Config.BaseCauterizeThreshold;
+            float threshold = IsFeverActive
+                ? 10.0f
+                : Player.IsOverdriveActive
+                    ? Config.OverdriveCauterizeThreshold
+                    : Config.BaseCauterizeThreshold;
             bool forceCauterize = Player.HyperScalpelTimer > 0f;
 
             CutResult cut = _solver.ResolveCut(Board, Player.TrailCells, _bossSeeds, threshold, forceCauterize);
@@ -450,22 +573,15 @@ namespace ImmuneVector.Core
                 if (!Board.IsInfected(vx, vy))
                 {
                     excised++;
-                    int reward = v.Kind switch
-                    {
-                        VirusKind.MitosisBlob => 14,
-                        VirusKind.PhageHunter => 12,
-                        VirusKind.Spitter => 12,
-                        VirusKind.NecroCreeper => 11,
-                        _ => 8
-                    };
-                    Enzymes += reward;
-                    Score += reward * 45;
+                    int gems = v.Kind == VirusKind.MitosisBlob ? 4 : 3;
+                    SpawnEnzymeBurst(v.Position, gems, valueEach: 3);
+                    Score += gems * 140;
                     FrameEvents.Add(new SimEvent
                     {
                         Kind = "virus_excised",
                         Position = v.Position,
-                        Value = reward,
-                        Label = $"+{reward} ENZ"
+                        Value = gems * 3,
+                        Label = "POPPED!"
                     });
                     Viruses.RemoveAt(i);
                 }
@@ -495,18 +611,32 @@ namespace ImmuneVector.Core
             ComboChain = ComboTimer > 0f ? ComboChain + 1 : 1;
             ComboTimer = 7.2f;
 
+            // Trigger IMMUNE FEVER on 3+ Combo OR >=20% Mega Slice!
+            bool triggeredFever = false;
+            if ((ComboChain >= 3 || cut.PercentClaimed >= 20f) && FeverTimer < 4.5f)
+            {
+                FeverTimer = 6.5f;
+                triggeredFever = true;
+            }
+
             int basePts = (int)MathF.Round(cut.PercentClaimed * 125f);
             float cautMult = cut.IsCauterized ? 1.85f : 1.0f;
             float comboMult = 1f + (ComboChain - 1) * 0.25f;
-            Score += (int)(basePts * cautMult * comboMult);
-            Enzymes += Math.Max(1, (int)(cut.PercentClaimed * (cut.IsCauterized ? 1.25f : 0.45f)));
+            float feverMult = IsFeverActive ? 2.0f : 1.0f;
+            Score += (int)(basePts * cautMult * comboMult * feverMult);
+            Enzymes += Math.Max(1, (int)(cut.PercentClaimed * (cut.IsCauterized ? 1.0f : 0.4f)));
             LastCut = cut;
 
             if (cut.IsCauterized)
             {
                 Boss.StunTimer = MathF.Max(Boss.StunTimer, 2.4f);
+                Boss.SquishTimer = 0.45f;
                 Boss.Integrity = MathF.Max(0f, Boss.Integrity - cut.PercentClaimed * 1.15f);
                 Regrowth.Cancel(Board);
+
+                // Boss pinata enzyme burst + slice gem shower!
+                SpawnEnzymeBurst(Boss.Position, 5, valueEach: 3);
+                SpawnEnzymeBurst(cut.CenterOfMass, 4, valueEach: 2);
 
                 for (int i = Projectiles.Count - 1; i >= 0; i--)
                 {
@@ -514,25 +644,52 @@ namespace ImmuneVector.Core
                         Projectiles.RemoveAt(i);
                 }
 
+                string cautTag = cut.PercentClaimed >= 20f
+                    ? $"+{cut.PercentClaimed:0}% MEGA!"
+                    : $"+{cut.PercentClaimed:0}% SEALED!";
+
                 FrameEvents.Add(new SimEvent
                 {
                     Kind = "cauterize_cut",
                     Position = cut.CenterOfMass,
                     Value = cut.PercentClaimed,
                     Flag = true,
-                    Label = $"+{cut.PercentClaimed:0.0}% CAUTERIZED!"
+                    Label = cautTag
                 });
+
+                if (triggeredFever)
+                {
+                    FrameEvents.Add(new SimEvent
+                    {
+                        Kind = "fever_start",
+                        Position = Player.VisualPos,
+                        Label = "FEVER x2!"
+                    });
+                }
             }
             else
             {
+                if (cut.PercentClaimed >= 4f)
+                    SpawnEnzymeBurst(cut.CenterOfMass, 2, valueEach: 2);
+
                 FrameEvents.Add(new SimEvent
                 {
                     Kind = "healing_cut",
                     Position = cut.CenterOfMass,
                     Value = cut.PercentClaimed,
                     Flag = false,
-                    Label = $"+{cut.PercentClaimed:0.0}%"
+                    Label = ComboChain >= 2 ? $"+{cut.PercentClaimed:0}% x{ComboChain}" : $"+{cut.PercentClaimed:0}%"
                 });
+
+                if (triggeredFever)
+                {
+                    FrameEvents.Add(new SimEvent
+                    {
+                        Kind = "fever_start",
+                        Position = Player.VisualPos,
+                        Label = "FEVER x2!"
+                    });
+                }
             }
 
             if (Board.ClearedPercent >= Config.ClearTargetPercent)
@@ -781,8 +938,8 @@ namespace ImmuneVector.Core
             {
                 TriggerPlayerDamage(
                     killerName: "VIRAL FUSE",
-                    causeSummary: "CAUGHT BY VIRAL FUSE (STALLED MID-CUT)",
-                    counterTip: "Keep moving while slicing — pausing ignites a fuse on your trail!",
+                    causeSummary: "VIRAL FUSE!",
+                    counterTip: "Keep moving mid-cut!",
                     impactPos: Player.VisualPos,
                     killerPos: Fuse.Position,
                     wasTrailSever: true);
@@ -861,15 +1018,21 @@ namespace ImmuneVector.Core
                 }
             }
 
+            if (Boss.SquishTimer > 0f)
+                Boss.SquishTimer = MathF.Max(0f, Boss.SquishTimer - dt);
+
+            Vec2 prevVel = Boss.Velocity;
             MoveAndBounceInInfected(ref Boss.Position, ref Boss.Velocity, Boss.Radius * 0.78f, dt);
+            if (MathF.Sign(prevVel.X) != MathF.Sign(Boss.Velocity.X) || MathF.Sign(prevVel.Y) != MathF.Sign(Boss.Velocity.Y))
+                Boss.SquishTimer = 0.24f;
 
             // Forgiving hitbox (0.70x visual radius) + exact impact point reporting!
             if (Player.IsCutting && TryHitTrailOrPlayer(Boss.Position, Boss.Radius * 0.70f, out Vec2 impactPos))
             {
                 TriggerPlayerDamage(
-                    killerName: "APEX PATHOGEN BOSS",
-                    causeSummary: "FILAMENT SEVERED BY APEX BOSS",
-                    counterTip: "Watch the Boss's red aim line — finish your slice or press Clot Pulse!",
+                    killerName: "APEX BOSS",
+                    causeSummary: "SEVERED: APEX BOSS",
+                    counterTip: "Dodge the red aim line!",
                     impactPos: impactPos,
                     killerPos: Boss.Position,
                     wasTrailSever: true);
@@ -1003,8 +1166,8 @@ namespace ImmuneVector.Core
                     string displayName = GetVirusDisplayName(v.Kind);
                     TriggerPlayerDamage(
                         killerName: displayName,
-                        causeSummary: $"FILAMENT SEVERED BY {displayName}",
-                        counterTip: "Your glowing trail is vulnerable! Close cuts away from viruses or use Clot Pulse.",
+                        causeSummary: $"SEVERED: {displayName}",
+                        counterTip: "Protect your active cut trail!",
                         impactPos: impactPos,
                         killerPos: v.Position,
                         wasTrailSever: true);
@@ -1076,9 +1239,9 @@ namespace ImmuneVector.Core
                     bool fromBoss = p.FromBoss;
                     Projectiles.RemoveAt(i);
                     TriggerPlayerDamage(
-                        killerName: fromBoss ? "BOSS SPORE BOLT" : "CORONA SPIT BOLT",
-                        causeSummary: fromBoss ? "FILAMENT HIT BY BOSS SPORE" : "FILAMENT HIT BY CORONA SPIT",
-                        counterTip: "Dodge bright lime/magenta spore bolts or shatter them with ≥15% Cauterize cuts!",
+                        killerName: fromBoss ? "BOSS SPORE" : "CORONA SPIT",
+                        causeSummary: fromBoss ? "HIT: BOSS SPORE" : "HIT: CORONA SPIT",
+                        counterTip: "≥15% cuts shatter nearby bolts!",
                         impactPos: impactPos,
                         killerPos: projPos,
                         wasTrailSever: true);
@@ -1102,9 +1265,9 @@ namespace ImmuneVector.Core
                     else
                     {
                         TriggerPlayerDamage(
-                            killerName: "VIRAL SPORE BOLT",
-                            causeSummary: "STRUCK ON WALL WITH 0% SHIELD",
-                            counterTip: "Complete cuts to recharge your Membrane Shield before camping on the wall!",
+                            killerName: "SPORE BOLT",
+                            causeSummary: "0% SHIELD HIT!",
+                            counterTip: "Complete cuts to refill Shield!",
                             impactPos: Player.VisualPos,
                             killerPos: projPos,
                             wasTrailSever: false);
@@ -1164,11 +1327,9 @@ namespace ImmuneVector.Core
                     else if (Player.InvulnerableTimer <= 0f)
                     {
                         TriggerPlayerDamage(
-                            killerName: "WALL PHAGE CRAWLER",
-                            causeSummary: Player.IsCutting
-                                ? "CLIPPED BY WALL PHAGE AT LAUNCH"
-                                : "WALL PHAGE STRUCK YOU AT 0% SHIELD",
-                            counterTip: "Avoid orange Wall Phages patrolling the rim — cuts refill your Shield!",
+                            killerName: "WALL PHAGE",
+                            causeSummary: Player.IsCutting ? "HIT: WALL PHAGE" : "WALL PHAGE (0% SHIELD)",
+                            counterTip: "Avoid orange rim parasites!",
                             impactPos: Player.VisualPos,
                             killerPos: phage.VisualPos,
                             wasTrailSever: Player.IsCutting);

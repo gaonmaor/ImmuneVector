@@ -20,6 +20,7 @@ namespace ImmuneVector.Tests
             Run("Retrovirus Spitter fires projectiles & MitosisBlob splits", TestVirusBehaviors);
             Run("AntibodyLaser, LysosomeBomb, and BioTurret Bio-Nodes work", TestNewBioNodes);
             Run("Trail hit enters HitFreeze Kill-Spotlight naming exact killer", TestHitFreezeKillSpotlight);
+            Run("Mega cut triggers Fever x2 and spawns magnetic Enzyme gems", TestFeverAndEnzymeGems);
             Run("Reclaiming >=80% triggers StageClear", TestStageClearThreshold);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -268,6 +269,31 @@ namespace ImmuneVector.Tests
 
             Assert(!sim.IsInHitFreeze, "HitFreeze must conclude after duration");
             Assert(!sim.Player.IsCutting && sim.Lives == 2, "Player must respawn safely on perimeter with 2 lives left");
+        }
+
+        private static void TestFeverAndEnzymeGems()
+        {
+            var cfg = new GameConfig { GridWidth = 30, GridHeight = 30 };
+            var sim = new GameSimulation(cfg, seed: 55);
+            sim.StartNewRun();
+            sim.Boss.Position = new Vec2(24f, 15f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+
+            // Slice cleanly up column 15 -> >=40% Mega Cut -> triggers FEVER x2 & bursts golden Enzyme Gems!
+            for (int step = 0; step < 120 && sim.Board.ClearedPercent < 1f; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+
+            Assert(sim.IsFeverActive, "Mega cut (>=20%) must trigger Fever x2 mode");
+            Assert(sim.EnzymeGems.Count > 0, "Cauterized Mega cut must burst magnetic Enzyme Gems");
+
+            int startEnzymes = sim.Enzymes;
+            for (int i = 0; i < 60 && sim.EnzymeGems.Count > 0; i++)
+                sim.Update(0.04f, new InputSnapshot());
+
+            Assert(sim.EnzymeGems.Count == 0, "Magnetic Enzyme Gems should fly into the Nanobot and be collected");
+            Assert(sim.Enzymes > startEnzymes, "Collecting magnetic Enzyme Gems must increase Enzymes");
         }
 
         private static void TestStageClearThreshold()

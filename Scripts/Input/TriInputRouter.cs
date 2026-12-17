@@ -168,12 +168,12 @@ namespace ImmuneVector.InputSystem
 
         public string GetPromptHint(DiveMode diveMode)
         {
-            string diveLabel = diveMode == DiveMode.ModernPushToDive ? "OVERDRIVE" : "HOLD TO CUT";
+            string diveLabel = diveMode == DiveMode.ModernPushToDive ? "Boost" : "Cut";
             return ActiveScheme switch
             {
-                ActiveInputScheme.Gamepad => $"D-PAD / STICK: Move   •   A / RT: {diveLabel}   •   X / LB: Clot Pulse   •   START: Pause",
-                ActiveInputScheme.Touch => $"LEFT PAD: Move   •   HOLD BOOST: {diveLabel}   •   TAP PULSE: Clot Shield",
-                _ => $"WASD / ARROWS: Move   •   SPACE / SHIFT: {diveLabel}   •   E / J: Clot Pulse   •   ESC: Pause"
+                ActiveInputScheme.Gamepad => $"D-PAD/STICK Move  ·  A/RT {diveLabel}  ·  X/LB Clot  ·  START Pause",
+                ActiveInputScheme.Touch => $"PAD Move  ·  BOOST {diveLabel}  ·  CLOT Shield",
+                _ => $"WASD Move  ·  SPACE {diveLabel}  ·  E Clot  ·  ESC Pause"
             };
         }
 

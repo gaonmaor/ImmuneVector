@@ -6,7 +6,7 @@
 * **Short description / tagline:** `A modern bioluminescent microscopic Volfied — carve infected organs, cauterize viral colonies, and outsmart 5 distinct virus species.`
 * **Classification:** `Games`
 * **Kind of project:** `Downloadable`
-* **Release status:** `In development` *(First Drop v0.2.0)*
+* **Release status:** `In development` *(First Drop v0.3.0)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
 * **Genre:** `Action` *(or `Arcade`)*
 * **Tags (up to 10):** `volfied`, `qix`, `arcade`, `retro`, `action`, `roguelite`, `2d`, `godot`, `microscopic`, `controller-support`
@@ -21,7 +21,7 @@
 
 **Immune Vector** is a modern **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** racing along the cell membrane of infected organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, and reclaim 80%+ of every slide!
 
-*Completely free First Drop (`v0.2.0`) — built from day one for Keyboard, Controller, and Phone Touch.*
+*Completely free First Drop (`v0.3.0`) — built from day one for Keyboard, Controller, and Phone Touch, featuring adaptive synthwave music, Fever x2 combo rushes, and magnetic Enzyme gems!*
 
 ---
 
@@ -61,7 +61,7 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 ---
 
 ### ✦ Install Instructions
-* **Windows (64-bit):** Download `ImmuneVector_v0.2.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
+* **Windows (64-bit):** Download `ImmuneVector_v0.3.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
 
 ---
 
@@ -73,7 +73,7 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 ## 3. Ready-to-Upload Media Assets
 * **Cover Image (`630×500`):** `store_kit/itch/immune_vector_cover_630x500.png`
 * **Studio Avatar (`512×512`):** `store_kit/itch/wonky_wolf_avatar_512x512.png`
-* **Build File:** `dist/ImmuneVector_v0.2.0_Win64.zip`
+* **Build File:** `dist/ImmuneVector_v0.3.0_Win64.zip`
 * **Screenshots:**
   1. `store_kit/screenshots/01_title_menu.png`
   2. `store_kit/screenshots/02_action_viruses.png`

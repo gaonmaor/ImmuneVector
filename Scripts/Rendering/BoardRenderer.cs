@@ -70,6 +70,7 @@ namespace ImmuneVector.Rendering
         private Vector2 _shakeOffset;
         private float _screenFlashAlpha;
         private Color _screenFlashColor = Colors.White;
+        private float _trailSparkAccum;
 
         private static readonly (Color Primary, Color Secondary, Color Infected)[] SectorPalettes =
         {
@@ -176,6 +177,30 @@ namespace ImmuneVector.Rendering
                     SpawnBurst(gp, 18, new Color(0.32f, 1.0f, 0.72f));
                     if (!string.IsNullOrEmpty(ev.Label))
                         AddCallout(gp, ev.Label, new Color(0.42f, 1.0f, 0.78f));
+                    break;
+
+                case "enzyme_collect":
+                    SpawnBurst(gp, 4, new Color(1.0f, 0.88f, 0.34f));
+                    break;
+
+                case "graze":
+                    SpawnBurst(gp, 8, new Color(0.45f, 0.98f, 1.0f));
+                    AddCallout(gp, ev.Label, new Color(0.55f, 1.0f, 1.0f));
+                    break;
+
+                case "fever_start":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 8.0f);
+                    _screenFlashAlpha = 0.24f;
+                    _screenFlashColor = new Color(1.0f, 0.86f, 0.32f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.65f,
+                        MaxRadiusCells = 48f,
+                        Color = new Color(1.0f, 0.88f, 0.32f, 0.98f)
+                    });
+                    SpawnBurst(gp, 26, new Color(1.0f, 0.90f, 0.38f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.94f, 0.42f));
                     break;
 
                 case "lysosome_bomb":
@@ -311,6 +336,32 @@ namespace ImmuneVector.Rendering
                 _boardMaterial.SetShaderParameter("cryo_factor", _sim.IsCryoFrozen ? 1.0f : 0.0f);
             }
 
+            // Continuous kinetic plasma sparks streaming off Nanobot while cutting!
+            if (_sim != null && _sim.Phase == SimPhase.Playing && _sim.Player.IsCutting && !_sim.IsInHitFreeze)
+            {
+                float rate = _sim.IsFeverActive ? 44f : (_sim.Player.IsOverdriveActive ? 34f : 16f);
+                _trailSparkAccum += dt * rate;
+                while (_trailSparkAccum >= 1f)
+                {
+                    _trailSparkAccum -= 1f;
+                    Color spCol = _sim.IsFeverActive
+                        ? Color.FromHsv((_timeSec * 1.4f + (float)_rng.NextDouble() * 0.2f) % 1f, 0.75f, 1.0f)
+                        : _sim.Player.IsOverdriveActive
+                            ? new Color(1.0f, 0.88f, 0.34f)
+                            : new Color(0.45f, 0.98f, 1.0f);
+                    float ang = (float)(_rng.NextDouble() * Math.PI * 2.0);
+                    float spd = 4f + (float)_rng.NextDouble() * 11f;
+                    _particles.Add(new BioParticle
+                    {
+                        GridPos = new Vector2(_sim.Player.VisualPos.X, _sim.Player.VisualPos.Y),
+                        GridVel = new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * spd,
+                        Color = spCol,
+                        Size = 0.42f + (float)_rng.NextDouble() * 0.38f,
+                        Duration = 0.20f + (float)_rng.NextDouble() * 0.18f
+                    });
+                }
+            }
+
             for (int i = _shockwaves.Count - 1; i >= 0; i--)
             {
                 _shockwaves[i].Elapsed += dt;
@@ -401,14 +452,16 @@ namespace ImmuneVector.Rendering
             Vector2 ToScreen(Vec2 g) => frameRect.Position + new Vector2(g.X * cellW, g.Y * cellH);
             Vector2 ToScreenV(Vector2 g) => frameRect.Position + new Vector2(g.X * cellW, g.Y * cellH);
 
-            // Outer glowing microscope slide bezel
+            // Outer glowing microscope slide bezel (prismatic overdrive during FEVER!)
             Color bezelCol = _sim.IsInHitFreeze
                 ? new Color(1.0f, 0.20f, 0.34f, 0.96f)
-                : _sim.IsBossEnraged
-                    ? new Color(1.0f, 0.34f, 0.46f, 0.82f)
-                    : new Color(0.42f, 0.94f, 1.0f, 0.78f);
-            DrawRect(frameRect.Grow(4f), new Color(bezelCol.R, bezelCol.G, bezelCol.B, 0.25f), false, 3.5f);
-            DrawRect(frameRect.Grow(1f), bezelCol, false, 1.6f);
+                : _sim.IsFeverActive
+                    ? Color.FromHsv((_timeSec * 0.65f) % 1f, 0.72f, 1.0f)
+                    : _sim.IsBossEnraged
+                        ? new Color(1.0f, 0.34f, 0.46f, 0.85f)
+                        : new Color(0.42f, 0.94f, 1.0f, 0.80f);
+            DrawRect(frameRect.Grow(4f), new Color(bezelCol.R, bezelCol.G, bezelCol.B, _sim.IsFeverActive ? 0.42f : 0.25f), false, _sim.IsFeverActive ? 5.0f : 3.5f);
+            DrawRect(frameRect.Grow(1f), bezelCol, false, _sim.IsFeverActive ? 2.4f : 1.6f);
 
             // Board-mounted Bio-Turrets
             foreach (var t in _sim.Turrets)
@@ -488,9 +541,9 @@ namespace ImmuneVector.Rendering
                 Color warnCol = new Color(1.0f, 0.22f, 0.34f, alpha * blink);
                 DrawLine(src, tgt, warnCol, MathF.Max(2f, unit * 0.42f), true);
                 DrawArc(tgt, unit * (1.8f + _sim.ThreatProximityRatio * 1.4f), 0f, Mathf.Tau, 24, warnCol, 2.4f, true);
-                if (_sim.ThreatProximityRatio > 0.52f)
+                if (_sim.ThreatProximityRatio > 0.56f)
                 {
-                    DrawCenteredText(tgt + new Vector2(0f, -unit * 3.0f), "! TRAIL DANGER !", Math.Max(11, (int)(unit * 1.5f)), new Color(1.0f, 0.38f, 0.46f, alpha));
+                    DrawCenteredText(tgt + new Vector2(0f, -unit * 2.8f), "!", Math.Max(15, (int)(unit * 2.2f)), new Color(1.0f, 0.32f, 0.42f, alpha));
                 }
             }
 
@@ -550,6 +603,16 @@ namespace ImmuneVector.Rendering
                 DrawWallPhage(ToScreen(p.VisualPos), unit);
             }
 
+            // Magnetic Golden Enzyme Gems zipping to player!
+            foreach (var g in _sim.EnzymeGems)
+            {
+                Vector2 gp = ToScreen(g.Position);
+                float gr = unit * 1.15f;
+                DrawCircle(gp, gr * 1.6f, new Color(1.0f, 0.85f, 0.26f, 0.26f));
+                DrawDiamond(gp, gr, _timeSec * 6.5f + g.Age * 4f, new Color(1.0f, 0.88f, 0.32f));
+                DrawCircle(gp, gr * 0.42f, Colors.White);
+            }
+
             // Player Nanobot Scalpel
             DrawPlayer(ToScreen(_sim.Player.VisualPos), unit);
 
@@ -570,12 +633,14 @@ namespace ImmuneVector.Rendering
                 DrawCircle(ToScreenV(pt.GridPos), pt.Size * unit * alpha, c);
             }
 
-            // Floating Callouts
+            // Floating Callouts with bouncy spring-pop entrance!
             foreach (var co in _callouts)
             {
                 float alpha = Math.Clamp(1.3f - (co.Elapsed / co.Duration), 0f, 1f);
+                float pop = co.Elapsed < 0.14f ? 0.7f + 0.55f * MathF.Sin((co.Elapsed / 0.14f) * MathF.PI * 0.65f) : 1.0f;
                 Color c = new Color(co.Color.R, co.Color.G, co.Color.B, alpha);
-                DrawCenteredText(ToScreenV(co.GridPos), co.Text, Math.Clamp((int)(unit * 2.15f), 13, 22), c);
+                int sz = Math.Clamp((int)(unit * 2.25f * pop), 14, 28);
+                DrawCenteredText(ToScreenV(co.GridPos), co.Text, sz, c);
             }
 
             // Dramatic Kill-Spotlight Overlay during HitFreeze!
@@ -628,16 +693,17 @@ namespace ImmuneVector.Rendering
             DrawLine(impactPt + new Vector2(xr, -xr), impactPt + new Vector2(-xr, xr), Colors.White, 3.2f, true);
             DrawCenteredText(killerPt + new Vector2(0f, -retR - 14f), $"KILLER: {kill.KillerName}", Math.Clamp((int)(unit * 2.2f), 14, 21), new Color(1.0f, 0.90f, 0.38f));
 
-            // High-contrast Kill Banner across top of microscope slide
-            float bannerH = Math.Clamp(frameRect.Size.Y * 0.14f, 58f, 82f);
-            Rect2 banner = new Rect2(frameRect.Position.X + 18f, frameRect.Position.Y + 18f, frameRect.Size.X - 36f, bannerH);
+            // Compact Kill Stamp (short & instant readability, zero wall of text!)
+            float bannerH = Math.Clamp(frameRect.Size.Y * 0.11f, 46f, 64f);
+            float bannerW = Math.Clamp(frameRect.Size.X * 0.52f, 280f, 460f);
+            Rect2 banner = new Rect2(frameRect.Position.X + (frameRect.Size.X - bannerW) * 0.5f, frameRect.Position.Y + 18f, bannerW, bannerH);
             DrawRect(banner, new Color(0.14f, 0.02f, 0.06f, 0.94f), true);
             DrawRect(banner, new Color(1.0f, 0.24f, 0.38f, 0.96f), false, 2.5f);
 
-            Vector2 centerTop = new Vector2(banner.Position.X + banner.Size.X * 0.5f, banner.Position.Y + bannerH * 0.36f);
+            Vector2 centerTop = new Vector2(banner.Position.X + banner.Size.X * 0.5f, banner.Position.Y + bannerH * 0.38f);
             Vector2 centerBot = new Vector2(banner.Position.X + banner.Size.X * 0.5f, banner.Position.Y + bannerH * 0.74f);
-            DrawCenteredText(centerTop, kill.CauseSummary, Math.Clamp((int)(frameRect.Size.X * 0.026f), 14, 22), new Color(1.0f, 0.38f, 0.46f));
-            DrawCenteredText(centerBot, kill.CounterTip, Math.Clamp((int)(frameRect.Size.X * 0.017f), 11, 15), new Color(1.0f, 0.92f, 0.64f));
+            DrawCenteredText(centerTop, kill.CauseSummary, Math.Clamp((int)(frameRect.Size.X * 0.024f), 15, 22), new Color(1.0f, 0.38f, 0.46f));
+            DrawCenteredText(centerBot, kill.CounterTip, Math.Clamp((int)(frameRect.Size.X * 0.015f), 11, 14), new Color(1.0f, 0.92f, 0.64f));
         }
 
         private void DrawVirus(VirusEntity v, Vector2 pos, float unit, Func<Vec2, Vector2> toScreen)
@@ -842,7 +908,8 @@ namespace ImmuneVector.Rendering
             if (_sim == null) return;
             var boss = _sim.Boss;
             float r = boss.Radius * unit;
-            float pulse = 1f + 0.06f * MathF.Sin(boss.PulsePhase);
+            float squish = boss.SquishTimer > 0f ? MathF.Sin(boss.SquishTimer * 28f) * 0.16f : 0f;
+            float pulse = 1f + 0.06f * MathF.Sin(boss.PulsePhase) + squish;
 
             if (boss.LungeTelegraphTimer > 0f)
             {
@@ -933,12 +1000,12 @@ namespace ImmuneVector.Rendering
 
                 if (ratio <= 0.25f && !_sim.IsInHitFreeze)
                 {
-                    DrawCenteredText(pos + new Vector2(0f, -r * 2.3f), "LOW SHIELD! MAKE A CUT", Math.Max(10, (int)(unit * 1.35f)), new Color(1.0f, 0.42f, 0.48f));
+                    DrawCenteredText(pos + new Vector2(0f, -r * 2.1f), "SHIELD LOW!", Math.Max(10, (int)(unit * 1.35f)), new Color(1.0f, 0.42f, 0.48f));
                 }
             }
             else if (!p.IsCutting && p.Shield <= 0f && !_sim.IsInHitFreeze)
             {
-                DrawCenteredText(pos + new Vector2(0f, -r * 2.3f), "0% SHIELD — AVOID WALL PHAGES!", Math.Max(10, (int)(unit * 1.35f)), new Color(1.0f, 0.26f, 0.36f));
+                DrawCenteredText(pos + new Vector2(0f, -r * 2.1f), "0% SHIELD!", Math.Max(10, (int)(unit * 1.35f)), new Color(1.0f, 0.26f, 0.36f));
             }
 
             if (p.IsFilamentShielded)

@@ -1,4 +1,4 @@
-# Immune Vector `v0.2.0` — *Bioluminescent Microscopic Volfied*
+# Immune Vector `v0.3.0` — *Bioluminescent Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
@@ -6,7 +6,7 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
 
 ---
 
-## Key Features (`v0.2.0` First Drop)
+## Key Features (`v0.3.0` First Drop)
 
 - **Signature Living Tug-of-War Volfied Gameplay:**
   - **Small Cuts (<15%)** create fragile **Healing Tissue** that pathogens can regrow if left unreinforced.
@@ -29,5 +29,5 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.2.0_Win64.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.3.0_Win64.zip`.
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

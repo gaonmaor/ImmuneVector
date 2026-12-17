@@ -17,6 +17,15 @@ namespace ImmuneVector.Core
         public Vec2 LungeDir;
         public float Integrity = 100f;
         public float PulsePhase;
+        public float SquishTimer;
+    }
+
+    public sealed class EnzymeGem
+    {
+        public Vec2 Position;
+        public Vec2 Velocity;
+        public int Value = 4;
+        public float Age;
     }
 
     public sealed class VirusEntity

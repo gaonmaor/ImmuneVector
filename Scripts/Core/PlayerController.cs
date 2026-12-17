@@ -140,7 +140,8 @@ namespace ImmuneVector.Core
             GameConfig config,
             out bool cutCompleted,
             out bool turnedCorner,
-            out bool abilityActivated)
+            out bool abilityActivated,
+            bool feverActive = false)
         {
             cutCompleted = false;
             turnedCorner = false;
@@ -182,6 +183,8 @@ namespace ImmuneVector.Core
                 baseSpeed *= config.OverdriveMultiplier;
             if (HyperScalpelTimer > 0f)
                 baseSpeed *= 1.32f;
+            if (feverActive)
+                baseSpeed *= 1.18f;
 
             _stepAccumulator += baseSpeed * dt;
             bool movedAnyStep = false;
