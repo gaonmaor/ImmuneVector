@@ -1,0 +1,9 @@
+.godot/
+bin/
+obj/
+dist/
+*.user
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

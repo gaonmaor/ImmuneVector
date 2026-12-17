@@ -1,0 +1,33 @@
+# Immune Vector `v0.2.0` — *Bioluminescent Microscopic Volfied*
+
+By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
+
+Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides, carving infected organs back to life while outsmarting 5 distinct virus archetypes and an Apex Pathogen Boss.
+
+---
+
+## Key Features (`v0.2.0` First Drop)
+
+- **Signature Living Tug-of-War Volfied Gameplay:**
+  - **Small Cuts (<15%)** create fragile **Healing Tissue** that pathogens can regrow if left unreinforced.
+  - **Bold Cuts (≥15%)** permanently **Cauterize** territory into golden-cyan hexagonal armor, shatter nearby enemy spores, cancel boss regrowth, and stun the Apex Pathogen Boss!
+- **5 Distinct Articulated Virus Species + Apex Pathogen Boss:**
+  - **Flagella Mite** (fast magenta whip-tailed swimmers)
+  - **T4 Phage Hunter** (6-legged bacteriophage that locks onto & lunges at your active cutting trail)
+  - **Corona Spitter** (spiked lime coronavirus firing glowing viral bolts)
+  - **Mitosis Amoeba** (translucent violet jelly cell that splits into 2 daughter cells!)
+  - **Necro Worm** (5-segment slithering worm that gnaws un-cauterized Healing walls)
+  - **Wall Phage Crawlers** (saw-toothed orange rim parasites) & **Viral Fuse** (anti-stall chaser)
+- **Full 6 Bio-Node Power-Up Arsenal:** Enclose glowing capsules inside your cuts to activate **Cryo-Stasis**, **Antibody Wall-Laser**, **Hyper-Scalpel**, **Clot-Aegis**, **Lysosome Purge Bomb**, and permanent board-mounted **Bio-Turrets**.
+- **Crystal-Clear Feedback:** 1.05s **Kill-Spotlight Freeze** highlighting the exact killer & sever point with counter tips, plus live pre-hit `! TRAIL DANGER !` warnings.
+- **First-Class Controller, Keyboard & Phone Touch:** Turn-Snap corner buffering, anti-180° self-reversal guard, Modern Push-to-Dive & Classic Hold-to-Dive modes, cardinal-gated analog stick, gamepad rumble, and a dedicated Portrait Phone Thumb-Deck (4-Way Pad + Swipe Trackpad).
+- **Wonky Wolf Games Studio Opening:** Animated howling wolf & snowman opening splash + branded dark-field menus with Settings and Virus Field Guide.
+
+---
+
+## Quick Start
+
+- **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
+- **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.2.0_Win64.zip`.
+- **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

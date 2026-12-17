@@ -1,0 +1,46 @@
+$ErrorActionPreference = "Stop"
+$ProjectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $ProjectDir
+
+$GodotExe = if ($env:GODOT_EXE -and (Test-Path $env:GODOT_EXE)) {
+    $env:GODOT_EXE
+} else {
+    "$env:USERPROFILE\Downloads\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+}
+if (-not (Test-Path $GodotExe)) {
+    $GodotExe = "$env:USERPROFILE\Downloads\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
+}
+if (-not (Test-Path $GodotExe)) {
+    throw "Godot 4.7.2 .NET executable not found."
+}
+
+$AppVersion = "0.2.0"
+if (Test-Path "$ProjectDir\project.godot") {
+    $projTxt = Get-Content "$ProjectDir\project.godot" -Raw
+    if ($projTxt -match 'config/version="([^"]+)"') { $AppVersion = $Matches[1].Trim() }
+}
+$VerSuffix = if ($AppVersion -match '^v') { $AppVersion } else { "v$AppVersion" }
+
+$StageDir = "$ProjectDir\dist\win\ImmuneVector"
+if (Test-Path "$ProjectDir\dist\win") { Remove-Item "$ProjectDir\dist\win" -Recurse -Force }
+New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
+
+Write-Host "[1/3] Running C# core unit tests..." -ForegroundColor Cyan
+dotnet run --project "$ProjectDir\Tests\ImmuneVector.Tests.csproj"
+if ($LASTEXITCODE -ne 0) { throw "Unit tests failed!" }
+
+Write-Host "[2/3] Exporting Immune Vector ($VerSuffix) Windows 64-bit standalone..." -ForegroundColor Cyan
+& $GodotExe --headless --path "$ProjectDir" --export-release "Windows Desktop" "$StageDir\ImmuneVector.exe"
+if ($LASTEXITCODE -ne 0) { throw "Godot Windows Desktop export failed with exit code $LASTEXITCODE" }
+
+Write-Host "[3/3] Packaging standalone ZIP for itch.io..." -ForegroundColor Cyan
+$ZipVer = "$ProjectDir\dist\ImmuneVector_${VerSuffix}_Win64.zip"
+$ZipLatest = "$ProjectDir\dist\ImmuneVector_Win64.zip"
+if (Test-Path $ZipVer) { Remove-Item $ZipVer -Force }
+if (Test-Path $ZipLatest) { Remove-Item $ZipLatest -Force }
+
+Compress-Archive -Path "$StageDir\*" -DestinationPath $ZipVer -CompressionLevel Optimal
+Copy-Item $ZipVer $ZipLatest -Force
+
+$sizeMb = [Math]::Round((Get-Item $ZipVer).Length / 1MB, 2)
+Write-Host "SUCCESS! Built: $ZipVer ($sizeMb MB)" -ForegroundColor Green
