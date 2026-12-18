@@ -43,8 +43,16 @@ Copy-Item "$ProjectDir\Assets\Sprites\ui\wonky_wolf_logo.png" "$ProjectDir\Immun
 Copy-Item "$ProjectDir\icon.png" "$ProjectDir\ImmuneVector.web\wwwroot\favicon.png" -Force
 
 Write-Host "[1/2] Publishing ImmuneVector.web (Release AOT, single-threaded browser-wasm)..." -ForegroundColor Yellow
-& "$ShortSdk\dotnet.exe" publish "$ProjectDir\ImmuneVector.web\ImmuneVector.web.csproj" -c Release -p:TwoDogWeb=true
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish ImmuneVector.web failed (exit $LASTEXITCODE)" }
+# Preserve ImmuneVector.csproj (2dog's embedded Godot import rewrites net8.0 -> net10.0 on disk)
+$csprojPath = "$ProjectDir\ImmuneVector.csproj"
+$csprojOriginal = Get-Content $csprojPath -Raw
+try {
+    & "$ShortSdk\dotnet.exe" publish "$ProjectDir\ImmuneVector.web\ImmuneVector.web.csproj" -c Release -p:TwoDogWeb=true
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish ImmuneVector.web failed (exit $LASTEXITCODE)" }
+} finally {
+    Set-Content -Path $csprojPath -Value $csprojOriginal -NoNewline
+    Remove-Item "$ProjectDir\ImmuneVector.csproj.old" -Force -ErrorAction SilentlyContinue
+}
 
 Write-Host "[2/2] Staging clean HTML5 bundle & packing POSIX-slash itch.io ZIP..." -ForegroundColor Yellow
 $appBundle = "$ProjectDir\ImmuneVector.web\AppBundle"
