@@ -30,8 +30,22 @@ dotnet run --project "$ProjectDir\Tests\ImmuneVector.Tests.csproj"
 if ($LASTEXITCODE -ne 0) { throw "Unit tests failed!" }
 
 Write-Host "[2/3] Exporting Immune Vector ($VerSuffix) Windows 64-bit standalone..." -ForegroundColor Cyan
-& $GodotExe --headless --path "$ProjectDir" --export-release "Windows Desktop" "$StageDir\ImmuneVector.exe"
-if ($LASTEXITCODE -ne 0) { throw "Godot Windows Desktop export failed with exit code $LASTEXITCODE" }
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$exportLog = & $GodotExe --headless --path "$ProjectDir" --export-release "Windows Desktop" "$StageDir\ImmuneVector.exe" 2>&1
+$exportExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+
+$skipNextLine = $false
+foreach ($line in $exportLog) {
+    $txt = "$line"
+    if ($txt -match 'export/android/shutdown_adb_on_exit') { $skipNextLine = $true; continue }
+    if ($skipNextLine -and $txt -match '^\s*at:\s*_EDITOR_GET') { $skipNextLine = $false; continue }
+    $skipNextLine = $false
+    Write-Host $txt
+}
+
+if ($exportExit -ne 0) { throw "Godot Windows Desktop export failed with exit code $exportExit" }
 if (-not (Test-Path "$StageDir\data_ImmuneVector_windows_x86_64\ImmuneVector.dll")) {
     throw "Export missing data_ImmuneVector_windows_x86_64\ImmuneVector.dll! Check C# Release build errors."
 }
