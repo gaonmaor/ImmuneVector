@@ -16,9 +16,20 @@ namespace ImmuneVector.Core
         public List<PhageCrawler> Phages { get; } = new List<PhageCrawler>();
         public List<BioNodeEntity> BioNodes { get; } = new List<BioNodeEntity>();
         public List<EnzymeGem> EnzymeGems { get; } = new List<EnzymeGem>();
+        public List<BossTripwire> Tripwires { get; } = new List<BossTripwire>();
+        public List<ArcBoltVisual> ArcBolts { get; } = new List<ArcBoltVisual>();
+        public BossEntity? TwinBoss { get; private set; }
+        public bool TwinTetherBroken { get; private set; }
+        public MythicCoreEntity? ActiveMythicCore { get; private set; }
         public ViralFuse Fuse { get; } = new ViralFuse();
         public RegrowthController Regrowth { get; } = new RegrowthController();
-        public List<SimEvent> FrameEvents { get; } = new List<SimEvent>(24);
+        public List<SimEvent> FrameEvents { get; } = new List<SimEvent>(32);
+
+        public RunSetup ActiveSetup { get; private set; } = new RunSetup();
+        public HashSet<MutationId> ActiveMutations { get; } = new HashSet<MutationId>();
+        public HashSet<ApexSpliceId> ActiveSplices { get; } = new HashSet<ApexSpliceId>();
+        public HashSet<MythicCoreId> ActiveMythicCores { get; } = new HashSet<MythicCoreId>();
+        public List<DraftOption> PendingDraftOptions { get; } = new List<DraftOption>(3);
 
         public SimPhase Phase { get; private set; } = SimPhase.Title;
         public int StageNumber { get; private set; } = 1;
@@ -29,13 +40,19 @@ namespace ImmuneVector.Core
         public float ComboTimer { get; private set; }
         public float FeverTimer { get; private set; }
         public float CryoStasisTimer { get; private set; }
+        public float WitchTimeTimer { get; private set; }
         public float StageTimeSec { get; private set; }
         public float BioNodeSpawnTimer { get; private set; }
         public CutResult? LastCut { get; private set; }
         public int GrazeCount { get; private set; }
+        public bool PhoenixUsed { get; private set; }
+        public bool TookHitThisStage { get; private set; }
         private float _grazeCooldown;
         private int _gemPitchStep;
         private float _gemPitchResetTimer;
+        private float _mirrorFireCooldown;
+        private float _arcZapCooldown;
+        private int _symbiosisNextLifeEnzymes = 450;
 
         // Kill-spotlight freeze state so the player ALWAYS sees exactly what killed them and where!
         public float HitFreezeTimer { get; private set; }
@@ -49,13 +66,32 @@ namespace ImmuneVector.Core
         public float ThreatProximityRatio { get; private set; } // 0 = far, 1 = imminent
 
         private readonly FloodFillSolver _solver;
-        private readonly Random _rng;
+        private Random _rng;
         private readonly List<GridPoint> _bossSeeds = new List<GridPoint>(4);
 
         public bool IsCryoFrozen => CryoStasisTimer > 0f;
-        public bool IsBossEnraged => Board.ClearedPercent >= 50f;
+        public bool IsWitchTimeActive => WitchTimeTimer > 0f;
+        public bool IsBossEnraged => Board.ClearedPercent >= 50f || (ActiveSetup.Pacts & BioHazardPact.EnragedStart) != 0;
         public bool IsFeverActive => FeverTimer > 0f;
         public bool IsInHitFreeze => HitFreezeTimer > 0f && ActiveKillSpotlight != null;
+        public Vec2 MirrorNanobotPos => new Vec2(Board.Width - Player.VisualPos.X, Board.Height - Player.VisualPos.Y);
+
+        public bool HasMutation(MutationId id) => ActiveMutations.Contains(id);
+        public bool HasSplice(ApexSpliceId id) => ActiveSplices.Contains(id);
+        public bool HasMythic(MythicCoreId id) => ActiveMythicCores.Contains(id);
+
+        private float RewardMultiplier
+        {
+            get
+            {
+                float mult = RoguelikeCatalog.GetChassis(ActiveSetup.Chassis).RewardMult;
+                mult *= RoguelikeCatalog.PactMultiplier(ActiveSetup.Pacts);
+                if (ActiveSetup.IsDailyOutbreak) mult *= 1.30f;
+                return mult;
+            }
+        }
+
+        private float EnzymeMultiplier => RewardMultiplier * (HasMutation(MutationId.EnzymeSiphon) ? 1.45f : 1.0f);
 
         public GameSimulation(GameConfig? config = null, int seed = 1337)
         {
@@ -69,8 +105,26 @@ namespace ImmuneVector.Core
             Phase = SimPhase.Title;
         }
 
-        public void StartNewRun()
+        public void StartNewRun(RunSetup? setup = null)
         {
+            ActiveSetup = setup ?? new RunSetup();
+            if (ActiveSetup.IsDailyOutbreak && ActiveSetup.DailySeed != 0)
+                _rng = new Random(ActiveSetup.DailySeed);
+
+            ActiveMutations.Clear();
+            ActiveSplices.Clear();
+            ActiveMythicCores.Clear();
+            PendingDraftOptions.Clear();
+            PhoenixUsed = false;
+            _symbiosisNextLifeEnzymes = 450;
+
+            var chassis = RoguelikeCatalog.GetChassis(ActiveSetup.Chassis);
+            if (chassis.StarterMutation.HasValue)
+                ActiveMutations.Add(chassis.StarterMutation.Value);
+            if (ActiveSetup.DailyStarterMutation.HasValue)
+                ActiveMutations.Add(ActiveSetup.DailyStarterMutation.Value);
+            CheckApexSplices(emitEvents: false);
+
             SetupStage(1, resetRun: true);
             Phase = SimPhase.Playing;
         }
@@ -79,6 +133,205 @@ namespace ImmuneVector.Core
         {
             SetupStage(StageNumber + 1, resetRun: false);
             Phase = SimPhase.Playing;
+        }
+
+        public void BeginMutationDraft()
+        {
+            GenerateMutationDraft();
+            if (PendingDraftOptions.Count == 0)
+            {
+                NextStage();
+                return;
+            }
+            Phase = SimPhase.MutationDraft;
+        }
+
+        public void GenerateMutationDraft()
+        {
+            PendingDraftOptions.Clear();
+            var candidates = new List<MutationDef>(RoguelikeCatalog.MutationCount);
+            var splicePriority = new List<MutationDef>(4);
+
+            for (int i = 0; i < RoguelikeCatalog.Mutations.Length; i++)
+            {
+                var def = RoguelikeCatalog.Mutations[i];
+                if (ActiveMutations.Contains(def.Id)) continue;
+                if (def.SplicePartner.HasValue && ActiveMutations.Contains(def.SplicePartner.Value))
+                    splicePriority.Add(def);
+                else
+                    candidates.Add(def);
+            }
+
+            // Shuffle both pools
+            ShuffleList(splicePriority);
+            ShuffleList(candidates);
+
+            var picked = new List<MutationDef>(3);
+            if (splicePriority.Count > 0)
+                picked.Add(splicePriority[0]);
+            for (int i = 0; i < candidates.Count && picked.Count < 3; i++)
+                picked.Add(candidates[i]);
+            for (int i = 1; i < splicePriority.Count && picked.Count < 3; i++)
+                picked.Add(splicePriority[i]);
+
+            for (int i = 0; i < picked.Count; i++)
+            {
+                var def = picked[i];
+                ApexSpliceId? completes = (def.SplicePartner.HasValue && ActiveMutations.Contains(def.SplicePartner.Value))
+                    ? def.SpliceResult
+                    : null;
+                PendingDraftOptions.Add(new DraftOption
+                {
+                    Id = def.Id,
+                    Title = def.Title,
+                    Tag = def.Tag,
+                    Desc = def.Desc,
+                    CompletesSplice = completes,
+                    SpliceHint = completes.HasValue ? $"APEX SPLICE: {RoguelikeCatalog.SpliceTitle(completes.Value)}" : string.Empty
+                });
+            }
+        }
+
+        public ApexSpliceId? PickMutation(int optionIndex)
+        {
+            if (PendingDraftOptions.Count == 0)
+            {
+                NextStage();
+                return null;
+            }
+            int idx = Math.Clamp(optionIndex, 0, PendingDraftOptions.Count - 1);
+            var chosen = PendingDraftOptions[idx];
+            ActiveMutations.Add(chosen.Id);
+            PendingDraftOptions.Clear();
+
+            ApexSpliceId? awakened = CheckApexSplices(emitEvents: false);
+            NextStage();
+
+            FrameEvents.Add(new SimEvent
+            {
+                Kind = "mutation_pick",
+                Position = Player.VisualPos,
+                Label = chosen.Title
+            });
+
+            if (awakened.HasValue)
+            {
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "apex_splice",
+                    Position = Player.VisualPos,
+                    Value = (int)awakened.Value,
+                    Label = $"APEX SPLICE: {RoguelikeCatalog.SpliceTitle(awakened.Value)}!"
+                });
+            }
+
+            return awakened;
+        }
+
+        public ApexSpliceId? GrantMutationDirectly(MutationId id)
+        {
+            ActiveMutations.Add(id);
+            return CheckApexSplices(emitEvents: true);
+        }
+
+        private ApexSpliceId? CheckApexSplices(bool emitEvents)
+        {
+            ApexSpliceId? newlyAwakened = null;
+            TryUnlockSplice(MutationId.CryoWake, MutationId.VolatileSeam, ApexSpliceId.AbsoluteZeroShatter, emitEvents, ref newlyAwakened);
+            TryUnlockSplice(MutationId.WitchTimeGraze, MutationId.HyperFilament, ApexSpliceId.ChronoScalpel, emitEvents, ref newlyAwakened);
+            TryUnlockSplice(MutationId.ArcPerimeter, MutationId.OverclockClot, ApexSpliceId.TeslaMembrane, emitEvents, ref newlyAwakened);
+            TryUnlockSplice(MutationId.EnzymeSiphon, MutationId.LeechShield, ApexSpliceId.GoldenSymbiosis, emitEvents, ref newlyAwakened);
+            return newlyAwakened;
+        }
+
+        private void TryUnlockSplice(MutationId a, MutationId b, ApexSpliceId splice, bool emitEvents, ref ApexSpliceId? newlyAwakened)
+        {
+            if (ActiveSplices.Contains(splice)) return;
+            if (!ActiveMutations.Contains(a) || !ActiveMutations.Contains(b)) return;
+            ActiveSplices.Add(splice);
+            newlyAwakened = splice;
+            if (emitEvents)
+            {
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "apex_splice",
+                    Position = Player.VisualPos,
+                    Value = (int)splice,
+                    Label = $"APEX SPLICE: {RoguelikeCatalog.SpliceTitle(splice)}!"
+                });
+            }
+        }
+
+        private void ShuffleList<T>(List<T> list)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = _rng.Next(i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
+            }
+        }
+
+        public RunSessionSnapshot ExportSession()
+        {
+            var snap = new RunSessionSnapshot
+            {
+                StageNumber = StageNumber,
+                Score = Score,
+                Enzymes = Enzymes,
+                Lives = Lives,
+                Chassis = (int)ActiveSetup.Chassis,
+                Pacts = (int)ActiveSetup.Pacts,
+                UpgradeSpeedLv = ActiveSetup.UpgradeSpeedLv,
+                UpgradeClotLv = ActiveSetup.UpgradeClotLv,
+                UpgradeFeverLv = ActiveSetup.UpgradeFeverLv,
+                UpgradeNodeLuckLv = ActiveSetup.UpgradeNodeLuckLv,
+                IsDailyOutbreak = ActiveSetup.IsDailyOutbreak,
+                DailySeed = ActiveSetup.DailySeed,
+                DailyLabel = ActiveSetup.DailyLabel,
+                PhoenixUsed = PhoenixUsed,
+                PendingDraft = Phase == SimPhase.MutationDraft || Phase == SimPhase.StageClear
+            };
+            foreach (var m in ActiveMutations) snap.Mutations.Add((int)m);
+            foreach (var s in ActiveSplices) snap.ApexSplices.Add((int)s);
+            foreach (var c in ActiveMythicCores) snap.MythicCores.Add((int)c);
+            return snap;
+        }
+
+        public void RestoreSession(RunSessionSnapshot snap)
+        {
+            ActiveSetup = new RunSetup
+            {
+                Chassis = (NanobotChassisId)Math.Clamp(snap.Chassis, 0, RoguelikeCatalog.ChassisCount - 1),
+                Pacts = (BioHazardPact)snap.Pacts,
+                UpgradeSpeedLv = Math.Clamp(snap.UpgradeSpeedLv, 0, 4),
+                UpgradeClotLv = Math.Clamp(snap.UpgradeClotLv, 0, 4),
+                UpgradeFeverLv = Math.Clamp(snap.UpgradeFeverLv, 0, 4),
+                UpgradeNodeLuckLv = Math.Clamp(snap.UpgradeNodeLuckLv, 0, 4),
+                IsDailyOutbreak = snap.IsDailyOutbreak,
+                DailySeed = snap.DailySeed,
+                DailyLabel = snap.DailyLabel ?? string.Empty
+            };
+            ActiveMutations.Clear();
+            foreach (int m in snap.Mutations)
+                if (m >= 0 && m < RoguelikeCatalog.MutationCount) ActiveMutations.Add((MutationId)m);
+            ActiveSplices.Clear();
+            foreach (int s in snap.ApexSplices)
+                if (s >= 0 && s < RoguelikeCatalog.ApexSpliceCount) ActiveSplices.Add((ApexSpliceId)s);
+            ActiveMythicCores.Clear();
+            foreach (int c in snap.MythicCores)
+                if (c >= 0 && c < RoguelikeCatalog.MythicCoreCount) ActiveMythicCores.Add((MythicCoreId)c);
+
+            PhoenixUsed = snap.PhoenixUsed;
+            Score = Math.Max(0, snap.Score);
+            Enzymes = Math.Max(0, snap.Enzymes);
+            Lives = Math.Max(1, snap.Lives);
+            _symbiosisNextLifeEnzymes = ((Enzymes / 450) + 1) * 450;
+
+            SetupStage(Math.Max(1, snap.StageNumber), resetRun: false);
+            if (snap.PendingDraft)
+                BeginMutationDraft();
+            else
+                Phase = SimPhase.Playing;
         }
 
         public void SetPaused(bool paused)
@@ -94,21 +347,29 @@ namespace ImmuneVector.Core
             StageNumber = Math.Max(1, stageNumber);
             if (resetRun)
             {
-                Lives = 3;
+                var chassis = RoguelikeCatalog.GetChassis(ActiveSetup.Chassis);
+                int baseLives = chassis.BaseLives - ((ActiveSetup.Pacts & BioHazardPact.FragileFilament) != 0 ? 1 : 0);
+                Lives = Math.Max(1, baseLives);
                 Score = 0;
                 Enzymes = 0;
                 LastKillInfo = null;
+                PhoenixUsed = false;
+                _symbiosisNextLifeEnzymes = 450;
             }
 
             ComboChain = 0;
             ComboTimer = 0f;
             FeverTimer = 0f;
             CryoStasisTimer = 0f;
+            WitchTimeTimer = 0f;
             StageTimeSec = 0f;
-            BioNodeSpawnTimer = 11.0f;
+            BioNodeSpawnTimer = MathF.Max(5.5f, 11.0f - ActiveSetup.UpgradeNodeLuckLv * 1.1f - (HasMutation(MutationId.BioMagnet) ? 2.5f : 0f));
             GrazeCount = 0;
+            TookHitThisStage = false;
             _grazeCooldown = 0f;
             _gemPitchStep = 0;
+            _mirrorFireCooldown = 0.85f;
+            _arcZapCooldown = 0.9f;
             LastCut = null;
             HitFreezeTimer = 0f;
             ActiveKillSpotlight = null;
@@ -121,24 +382,65 @@ namespace ImmuneVector.Core
             Turrets.Clear();
             Viruses.Clear();
             EnzymeGems.Clear();
+            Tripwires.Clear();
+            ArcBolts.Clear();
+            TwinBoss = null;
+            TwinTetherBroken = false;
+            ActiveMythicCore = null;
 
             Board.Reset();
             Player.Reset(Board, Config);
-            Regrowth.Reset(Config);
 
-            // Commanding Apex Pathogen Boss in center-upper arena
+            // Apply Chassis & Mutation start-of-stage perks
+            if (RoguelikeCatalog.GetChassis(ActiveSetup.Chassis).StartsWithClotAegis)
+                Player.GrantClotAegis();
+            if (HasMutation(MutationId.LaserMatrix))
+                Player.GrantAntibodyLaser(11.0f);
+
+            Regrowth.Reset(Config);
+            if ((ActiveSetup.Pacts & BioHazardPact.HyperRegrowth) != 0)
+                Regrowth.CooldownTimer *= 0.65f;
+
+            // Organ-Specific Boss Archetype!
+            OrganBossKind bossKind = RoguelikeCatalog.GetOrganBoss(StageNumber);
+            Boss.Kind = bossKind;
+            Boss.IsTwin = false;
             Boss.Position = new Vec2(Board.Width * 0.5f, Board.Height * 0.38f);
             float angle = (float)(_rng.NextDouble() * Math.PI * 2.0);
             Boss.BaseSpeed = 15.5f + MathF.Min(StageNumber - 1, 10) * 1.25f;
+            if (bossKind == OrganBossKind.CytokineTwins) Boss.BaseSpeed *= 0.92f;
             Boss.Velocity = new Vec2(MathF.Cos(angle), MathF.Sin(angle)) * Boss.BaseSpeed;
-            Boss.Radius = 4.8f;
+            Boss.Radius = bossKind == OrganBossKind.CytokineTwins ? 4.2f : 4.8f;
             Boss.StunTimer = 0f;
-            Boss.LungeCooldown = 4.8f;
+            Boss.ChilledTimer = 0f;
+            Boss.LungeCooldown = 4.6f;
             Boss.LungeTelegraphTimer = 0f;
+            Boss.LungeTelegraphMax = 0.78f;
             Boss.LungeActiveTimer = 0f;
-            Boss.SporeBurstCooldown = 6.5f;
+            Boss.SporeBurstCooldown = bossKind == OrganBossKind.AlveolarSpore ? 4.8f : 6.5f;
+            Boss.SpecialCooldown = 5.2f;
+            Boss.PhaseBlinkFlash = 0f;
             Boss.Integrity = 100f;
             Boss.PulsePhase = 0f;
+
+            if (bossKind == OrganBossKind.CytokineTwins)
+            {
+                Boss.Position = new Vec2(Board.Width * 0.36f, Board.Height * 0.38f);
+                TwinBoss = new BossEntity
+                {
+                    Kind = OrganBossKind.CytokineTwins,
+                    IsTwin = true,
+                    Position = new Vec2(Board.Width * 0.64f, Board.Height * 0.44f),
+                    BaseSpeed = Boss.BaseSpeed,
+                    Velocity = new Vec2(-MathF.Cos(angle), MathF.Sin(angle)) * Boss.BaseSpeed,
+                    Radius = 4.2f,
+                    LungeCooldown = 5.6f,
+                    LungeTelegraphMax = 0.78f,
+                    SporeBurstCooldown = 7.0f,
+                    SpecialCooldown = 6.0f,
+                    Integrity = 100f
+                };
+            }
 
             // Spawn an immediately recognizable, vibrant cast of cool viruses!
             SpawnStageViruses(StageNumber);
@@ -162,7 +464,27 @@ namespace ImmuneVector.Core
                 SpeedCellsPerSec = 14.0f + MathF.Min(StageNumber, 8) * 0.85f
             });
 
-            // 4 Bio-Nodes drawn from the full 6-node arsenal
+            if ((ActiveSetup.Pacts & BioHazardPact.DoublePhages) != 0)
+            {
+                Phages.Add(new PhageCrawler
+                {
+                    Cell = new GridPoint(0, Board.Height / 2),
+                    VisualPos = new Vec2(0.5f, Board.Height * 0.5f),
+                    Dir = CardinalDir.Up,
+                    Clockwise = true,
+                    SpeedCellsPerSec = 16.5f
+                });
+                Phages.Add(new PhageCrawler
+                {
+                    Cell = new GridPoint(Board.Width - 1, Board.Height / 2),
+                    VisualPos = new Vec2(Board.Width - 0.5f, Board.Height * 0.5f),
+                    Dir = CardinalDir.Up,
+                    Clockwise = false,
+                    SpeedCellsPerSec = 16.5f
+                });
+            }
+
+            // 4-5 Bio-Nodes drawn from the full 6-node arsenal
             BioNodes.Clear();
             BioNodeType[] pool =
             {
@@ -173,13 +495,44 @@ namespace ImmuneVector.Core
                 BioNodeType.LysosomeBomb,
                 BioNodeType.BioTurret
             };
+            int nodeCount = 4 + (HasMutation(MutationId.BioMagnet) ? 1 : 0) + (ActiveSetup.UpgradeNodeLuckLv >= 3 ? 1 : 0);
             int startIdx = (StageNumber - 1) % pool.Length;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < nodeCount; i++)
             {
                 SpawnBioNode(pool[(startIdx + i) % pool.Length], i * 1.7f);
             }
 
+            // Rare golden Mythic Bio-Core spawns on every even stage (or stage 1 if high luck!) when uncollected cores remain
+            if ((StageNumber % 2 == 0 || (StageNumber == 1 && ActiveSetup.UpgradeNodeLuckLv >= 2)) && ActiveMythicCores.Count < RoguelikeCatalog.MythicCoreCount)
+            {
+                TrySpawnMythicCore();
+            }
+
             FrameEvents.Clear();
+        }
+
+        private void TrySpawnMythicCore()
+        {
+            var available = new List<MythicCoreId>(3);
+            for (int i = 0; i < RoguelikeCatalog.MythicCoreCount; i++)
+            {
+                var id = (MythicCoreId)i;
+                if (!ActiveMythicCores.Contains(id)) available.Add(id);
+            }
+            if (available.Count == 0) return;
+
+            var chosen = available[_rng.Next(available.Count)];
+            int nx = Board.Width / 4 + _rng.Next(Board.Width / 2);
+            int ny = Board.Height / 4 + _rng.Next(Board.Height / 2);
+            if (!Board.IsInfected(nx, ny)) return;
+
+            ActiveMythicCore = new MythicCoreEntity
+            {
+                Id = chosen,
+                Cell = new GridPoint(nx, ny),
+                Position = new Vec2(nx + 0.5f, ny + 0.5f),
+                PulsePhase = 0f
+            };
         }
 
         private void SpawnStageViruses(int stage)
@@ -301,6 +654,9 @@ namespace ImmuneVector.Core
             if (CryoStasisTimer > 0f)
                 CryoStasisTimer = MathF.Max(0f, CryoStasisTimer - dt);
 
+            if (WitchTimeTimer > 0f)
+                WitchTimeTimer = MathF.Max(0f, WitchTimeTimer - dt);
+
             if (FeverTimer > 0f)
                 FeverTimer = MathF.Max(0f, FeverTimer - dt);
 
@@ -319,17 +675,31 @@ namespace ImmuneVector.Core
                 if (ComboTimer <= 0f) ComboChain = 0;
             }
 
-            if (BioNodes.Count < 2)
+            for (int i = ArcBolts.Count - 1; i >= 0; i--)
+            {
+                ArcBolts[i].LifeTimer -= dt;
+                if (ArcBolts[i].LifeTimer <= 0f) ArcBolts.RemoveAt(i);
+            }
+
+            if (BioNodes.Count < (HasMutation(MutationId.BioMagnet) ? 3 : 2))
             {
                 BioNodeSpawnTimer -= dt;
                 if (BioNodeSpawnTimer <= 0f)
                 {
-                    BioNodeSpawnTimer = 12.0f;
+                    BioNodeSpawnTimer = MathF.Max(6.0f, 12.0f - ActiveSetup.UpgradeNodeLuckLv * 1.1f);
                     SpawnBioNode((BioNodeType)_rng.Next(6), 0f);
                 }
             }
 
-            Player.Step(dt, input, Board, Config, out bool cutCompleted, out bool turnedCorner, out bool abilityActivated, IsFeverActive);
+            var chassis = RoguelikeCatalog.GetChassis(ActiveSetup.Chassis);
+            float speedMult = chassis.SpeedMult * (1.0f + ActiveSetup.UpgradeSpeedLv * 0.045f);
+            if (HasMutation(MutationId.HyperFilament)) speedMult *= 1.18f;
+            float shieldDrainMult = chassis.ShieldDrainMult;
+            float clotBonus = HasMutation(MutationId.OverclockClot) ? 0.42f : 0f;
+            float clotCdMult = MathF.Max(0.45f, (1.0f - ActiveSetup.UpgradeClotLv * 0.08f) * (HasMutation(MutationId.OverclockClot) ? 0.65f : 1.0f));
+
+            Player.Step(dt, input, Board, Config, out bool cutCompleted, out bool turnedCorner, out bool abilityActivated,
+                IsFeverActive, speedMult, shieldDrainMult, clotBonus, clotCdMult);
 
             if (turnedCorner)
                 FrameEvents.Add(new SimEvent { Kind = "turn_snap", Position = Player.VisualPos });
@@ -342,6 +712,19 @@ namespace ImmuneVector.Core
                     Position = Player.VisualPos,
                     Label = "CLOT PULSE"
                 });
+
+                // Tesla Membrane Apex Splice: Clot Pulse blasts ALL rim Phage crawlers!
+                if (HasSplice(ApexSpliceId.TeslaMembrane))
+                {
+                    for (int p = 0; p < Phages.Count; p++)
+                    {
+                        Phages[p].Clockwise = !Phages[p].Clockwise;
+                        Phages[p].Dir = GridPoint.Opposite(Phages[p].Dir);
+                        ArcBolts.Add(new ArcBoltVisual { From = Player.VisualPos, To = Phages[p].VisualPos, LifeTimer = 0.34f });
+                    }
+                    Score += Phages.Count * 150;
+                    FrameEvents.Add(new SimEvent { Kind = "bio_reaction", Position = Player.VisualPos, Label = "TESLA MEMBRANE!" });
+                }
             }
 
             if (cutCompleted)
@@ -351,32 +734,105 @@ namespace ImmuneVector.Core
             }
 
             if (Player.TryFireAntibodyLaser(dt))
-                FireAntibodyLaserBolt();
+                FireAntibodyLaserBolt(Player.VisualPos);
 
-            UpdateViralFuse(dt);
+            // Mirror Nanobot Mythic Core: spectral twin fires purifying bolts from opposite wall!
+            if (HasMythic(MythicCoreId.MirrorNanobot))
+            {
+                _mirrorFireCooldown -= dt;
+                if (_mirrorFireCooldown <= 0f)
+                {
+                    _mirrorFireCooldown = 0.95f;
+                    FireAntibodyLaserBolt(MirrorNanobotPos);
+                }
+            }
+
+            // Cryo-Wake Mutation: cutting trail chills nearby viruses & boss!
+            if (HasMutation(MutationId.CryoWake) && Player.IsCutting)
+            {
+                for (int i = 0; i < Viruses.Count; i++)
+                {
+                    if (Vec2.DistanceSquared(Player.VisualPos, Viruses[i].Position) <= 13f * 13f)
+                        Viruses[i].ChilledTimer = MathF.Max(Viruses[i].ChilledTimer, 2.2f);
+                }
+                if (Vec2.DistanceSquared(Player.VisualPos, Boss.Position) <= 16f * 16f)
+                    Boss.ChilledTimer = MathF.Max(Boss.ChilledTimer, 2.2f);
+                if (TwinBoss != null && Vec2.DistanceSquared(Player.VisualPos, TwinBoss.Position) <= 16f * 16f)
+                    TwinBoss.ChilledTimer = MathF.Max(TwinBoss.ChilledTimer, 2.2f);
+            }
+
+            // Arc Perimeter Mutation: riding wall zaps nearby Wall Phage crawlers!
+            if (HasMutation(MutationId.ArcPerimeter) && !Player.IsCutting)
+            {
+                _arcZapCooldown -= dt;
+                if (_arcZapCooldown <= 0f)
+                {
+                    for (int p = 0; p < Phages.Count; p++)
+                    {
+                        if (Vec2.DistanceSquared(Player.VisualPos, Phages[p].VisualPos) <= 14f * 14f)
+                        {
+                            Phages[p].Clockwise = !Phages[p].Clockwise;
+                            Phages[p].Dir = GridPoint.Opposite(Phages[p].Dir);
+                            ArcBolts.Add(new ArcBoltVisual { From = Player.VisualPos, To = Phages[p].VisualPos, LifeTimer = 0.28f });
+                            Score += 120;
+                            _arcZapCooldown = 1.65f;
+                            FrameEvents.Add(new SimEvent { Kind = "shield_deflect", Position = Phages[p].VisualPos, Label = "ARC ZAP!" });
+                            break;
+                        }
+                    }
+                }
+            }
+
+            float enemyDt = IsWitchTimeActive ? dt * 0.38f : dt;
+
+            UpdateViralFuse(enemyDt);
             if (IsInHitFreeze || Phase != SimPhase.Playing) return;
 
-            UpdateBoss(dt);
+            UpdateBossEntity(Boss, enemyDt);
             if (IsInHitFreeze || Phase != SimPhase.Playing) return;
 
-            UpdateViruses(dt);
+            if (TwinBoss != null)
+            {
+                UpdateBossEntity(TwinBoss, enemyDt);
+                if (IsInHitFreeze || Phase != SimPhase.Playing) return;
+            }
+
+            UpdateTripwires(enemyDt);
             if (IsInHitFreeze || Phase != SimPhase.Playing) return;
 
-            UpdateProjectiles(dt);
+            UpdateViruses(enemyDt);
+            if (IsInHitFreeze || Phase != SimPhase.Playing) return;
+
+            UpdateProjectiles(enemyDt);
             if (IsInHitFreeze || Phase != SimPhase.Playing) return;
 
             UpdateTurrets(dt);
             UpdatePlayerBolts(dt);
-            UpdatePhages(dt);
+            UpdatePhages(enemyDt);
             if (IsInHitFreeze || Phase != SimPhase.Playing) return;
 
             UpdateEnzymeGems(dt);
             UpdateNearMissGraze();
 
+            // Golden Symbiosis Apex Splice: +1 Life per 450 Enzymes earned in a run!
+            if (HasSplice(ApexSpliceId.GoldenSymbiosis) && Enzymes >= _symbiosisNextLifeEnzymes)
+            {
+                _symbiosisNextLifeEnzymes += 450;
+                if (Lives < 5)
+                {
+                    Lives++;
+                    FrameEvents.Add(new SimEvent { Kind = "bionode_pickup", Position = Player.VisualPos, Label = "SYMBIOSIS +1 LIFE!" });
+                }
+            }
+
             for (int i = 0; i < BioNodes.Count; i++)
                 BioNodes[i].PulsePhase += dt * 3.4f;
+            if (ActiveMythicCore != null)
+                ActiveMythicCore.PulsePhase += dt * 4.2f;
 
-            if (Regrowth.Update(dt, Board, Boss, Config, FrameEvents, IsCryoFrozen))
+            float regrowthRate = (ActiveSetup.Pacts & BioHazardPact.HyperRegrowth) != 0 ? 1.35f : 1.0f;
+            if (Boss.Kind == OrganBossKind.VascularLeech) regrowthRate *= 1.35f;
+            if (Regrowth.Update(enemyDt * regrowthRate, Board, Boss, Config, FrameEvents, IsCryoFrozen))
                 Player.SnapToSafePerimeter(Board);
 
             UpdateTrailThreatTelemetry();
@@ -418,8 +874,8 @@ namespace ImmuneVector.Core
                     if (dist <= 2.4f || g.Age > 2.5f)
                     {
                         int mult = IsFeverActive ? 2 : 1;
-                        Enzymes += g.Value * mult;
-                        Score += g.Value * 35 * mult;
+                        Enzymes += Math.Max(1, (int)MathF.Round(g.Value * mult * EnzymeMultiplier));
+                        Score += (int)(g.Value * 35 * mult * RewardMultiplier);
                         _gemPitchStep = Math.Min(10, _gemPitchStep + 1);
                         _gemPitchResetTimer = 0.65f;
                         FrameEvents.Add(new SimEvent
@@ -464,9 +920,25 @@ namespace ImmuneVector.Core
         {
             _grazeCooldown = 0.55f;
             GrazeCount++;
-            int pts = IsFeverActive ? 300 : 150;
+            int pts = (int)((IsFeverActive ? 300 : 150) * RewardMultiplier);
             Score += pts;
             Player.RestoreShield(8f, Config);
+
+            if (HasMutation(MutationId.WitchTimeGraze))
+            {
+                WitchTimeTimer = MathF.Max(WitchTimeTimer, 1.35f);
+                if (HasSplice(ApexSpliceId.ChronoScalpel))
+                    Player.GrantHyperScalpel(2.0f);
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "witch_time",
+                    Position = pos,
+                    Value = pts,
+                    Label = HasSplice(ApexSpliceId.ChronoScalpel) ? "CHRONO SCALPEL!" : "WITCH-TIME!"
+                });
+                return;
+            }
+
             FrameEvents.Add(new SimEvent
             {
                 Kind = "graze",
@@ -552,11 +1024,13 @@ namespace ImmuneVector.Core
             _bossSeeds.Clear();
             _bossSeeds.Add(new GridPoint((int)Boss.Position.X, (int)Boss.Position.Y));
 
+            float baseThreshold = HasMutation(MutationId.MicroCauterize) ? 11.0f : Config.BaseCauterizeThreshold;
+            float fastThreshold = HasMutation(MutationId.MicroCauterize) ? 8.5f : Config.OverdriveCauterizeThreshold;
             float threshold = IsFeverActive
-                ? 10.0f
+                ? MathF.Min(10.0f, fastThreshold)
                 : Player.IsOverdriveActive
-                    ? Config.OverdriveCauterizeThreshold
-                    : Config.BaseCauterizeThreshold;
+                    ? fastThreshold
+                    : baseThreshold;
             bool forceCauterize = Player.HyperScalpelTimer > 0f;
 
             CutResult cut = _solver.ResolveCut(Board, Player.TrailCells, _bossSeeds, threshold, forceCauterize);
@@ -564,7 +1038,39 @@ namespace ImmuneVector.Core
             Player.SnapToSafePerimeter(Board);
             Player.RestoreShield(38f + cut.PercentClaimed * 2.4f, Config);
 
+            // Cytokine Twins: trapping the Twin Boss inside a slice severs their tether & shatters the twin!
+            if (TwinBoss != null)
+            {
+                int tx = Math.Clamp((int)TwinBoss.Position.X, 0, Board.Width - 1);
+                int ty = Math.Clamp((int)TwinBoss.Position.Y, 0, Board.Height - 1);
+                if (!Board.IsInfected(tx, ty))
+                {
+                    Vec2 twinPos = TwinBoss.Position;
+                    TwinBoss = null;
+                    TwinTetherBroken = true;
+                    Boss.StunTimer = MathF.Max(Boss.StunTimer, 4.0f);
+                    Boss.Integrity = MathF.Max(0f, Boss.Integrity - 38f);
+                    Score += (int)(3000 * RewardMultiplier);
+                    SpawnEnzymeBurst(twinPos, 10, valueEach: 3);
+                    FrameEvents.Add(new SimEvent
+                    {
+                        Kind = "twin_sever",
+                        Position = twinPos,
+                        Value = 3000,
+                        Label = "TWIN TETHER SEVERED!"
+                    });
+                    FrameEvents.Add(new SimEvent
+                    {
+                        Kind = "achievement",
+                        Position = twinPos,
+                        Value = (int)AchievementId.TwinSever
+                    });
+                }
+            }
+
             int excised = 0;
+            int speciesMask = 0;
+            int distinctSpecies = 0;
             for (int i = Viruses.Count - 1; i >= 0; i--)
             {
                 var v = Viruses[i];
@@ -573,9 +1079,18 @@ namespace ImmuneVector.Core
                 if (!Board.IsInfected(vx, vy))
                 {
                     excised++;
+                    int bit = 1 << (int)v.Kind;
+                    if ((speciesMask & bit) == 0)
+                    {
+                        speciesMask |= bit;
+                        distinctSpecies++;
+                    }
                     int gems = v.Kind == VirusKind.MitosisBlob ? 4 : 3;
                     SpawnEnzymeBurst(v.Position, gems, valueEach: 3);
-                    Score += gems * 140;
+                    float trapMult = RewardMultiplier * (HasMutation(MutationId.BioMagnet) ? 1.30f : 1.0f);
+                    Score += (int)(gems * 140 * trapMult);
+                    if (HasMutation(MutationId.LeechShield))
+                        Player.RestoreShield(25f, Config);
                     FrameEvents.Add(new SimEvent
                     {
                         Kind = "virus_excised",
@@ -587,6 +1102,86 @@ namespace ImmuneVector.Core
                 }
             }
             cut.ExcisedViruses = excised;
+
+            // Multi-Species Bio-Reaction when 2+ distinct virus species are excised in one cut!
+            if (distinctSpecies >= 2)
+            {
+                string reactionName = (speciesMask & (1 << (int)VirusKind.Spitter)) != 0
+                    ? "LYTIC CASCADE!"
+                    : (speciesMask & (1 << (int)VirusKind.MitosisBlob)) != 0
+                        ? "ANTIBODY NOVA!"
+                        : "THERMAL PURGE!";
+                cut.BioReactionName = reactionName;
+                Score += (int)(1200 * RewardMultiplier);
+                Enzymes += Math.Max(1, (int)MathF.Round(12 * EnzymeMultiplier));
+                FeverTimer = MathF.Max(FeverTimer, 6.5f + ActiveSetup.UpgradeFeverLv * 0.9f);
+                for (int i = Projectiles.Count - 1; i >= 0; i--)
+                {
+                    if (Vec2.DistanceSquared(Projectiles[i].Position, cut.CenterOfMass) <= 44f * 44f)
+                        Projectiles.RemoveAt(i);
+                }
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "bio_reaction",
+                    Position = cut.CenterOfMass,
+                    Value = distinctSpecies,
+                    Label = $"BIO-REACTION: {reactionName}"
+                });
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "achievement",
+                    Position = cut.CenterOfMass,
+                    Value = (int)AchievementId.BioReactionMaster
+                });
+            }
+
+            // Volatile Seam Mutation: closing any cut blasts nearby enemy projectiles!
+            if (HasMutation(MutationId.VolatileSeam))
+            {
+                float blastR = cut.IsCauterized ? 44f : 26f;
+                for (int i = Projectiles.Count - 1; i >= 0; i--)
+                {
+                    if (Vec2.DistanceSquared(Projectiles[i].Position, cut.CenterOfMass) <= blastR * blastR)
+                        Projectiles.RemoveAt(i);
+                }
+            }
+
+            // Absolute Zero Shatter Apex Splice: Cauterized cuts shatter ALL chilled minor viruses!
+            if (cut.IsCauterized && HasSplice(ApexSpliceId.AbsoluteZeroShatter))
+            {
+                int shattered = 0;
+                for (int i = Viruses.Count - 1; i >= 0; i--)
+                {
+                    if (Viruses[i].ChilledTimer > 0f || IsCryoFrozen)
+                    {
+                        SpawnEnzymeBurst(Viruses[i].Position, 3, valueEach: 3);
+                        Score += (int)(320 * RewardMultiplier);
+                        FrameEvents.Add(new SimEvent { Kind = "virus_excised", Position = Viruses[i].Position, Label = "SHATTER!" });
+                        Viruses.RemoveAt(i);
+                        shattered++;
+                    }
+                }
+                if (shattered > 0)
+                {
+                    FrameEvents.Add(new SimEvent { Kind = "bio_reaction", Position = cut.CenterOfMass, Label = $"ZERO SHATTER x{shattered}!" });
+                }
+            }
+
+            // Singularity Pulse Mythic Core: >=12% cuts vacuum nearby viruses inward & stun!
+            if (cut.PercentClaimed >= 12f && HasMythic(MythicCoreId.SingularityPulse))
+            {
+                for (int i = 0; i < Viruses.Count; i++)
+                {
+                    var v = Viruses[i];
+                    Vec2 toCenter = cut.CenterOfMass - v.Position;
+                    if (toCenter.LengthSquared <= 36f * 36f)
+                    {
+                        v.ChilledTimer = MathF.Max(v.ChilledTimer, 2.5f);
+                        v.Velocity = toCenter.Normalized() * 6f;
+                    }
+                }
+                Boss.StunTimer = MathF.Max(Boss.StunTimer, 1.4f);
+            }
 
             for (int i = Projectiles.Count - 1; i >= 0; i--)
             {
@@ -608,24 +1203,61 @@ namespace ImmuneVector.Core
                 }
             }
 
+            // Collect rare golden Mythic Bio-Core if enclosed!
+            if (ActiveMythicCore != null && !Board.IsInfected(ActiveMythicCore.Cell))
+            {
+                var core = ActiveMythicCore;
+                ActiveMythicCore = null;
+                ActiveMythicCores.Add(core.Id);
+                Score += (int)(2000 * RewardMultiplier);
+                SpawnEnzymeBurst(core.Position, 8, valueEach: 3);
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "mythic_core",
+                    Position = core.Position,
+                    Value = (int)core.Id,
+                    Label = $"MYTHIC: {RoguelikeCatalog.MythicTitle(core.Id)}!"
+                });
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "achievement",
+                    Position = core.Position,
+                    Value = (int)AchievementId.MythicCoreClaimed
+                });
+            }
+
             ComboChain = ComboTimer > 0f ? ComboChain + 1 : 1;
             ComboTimer = 7.2f;
 
-            // Trigger IMMUNE FEVER on 3+ Combo OR >=20% Mega Slice!
+            // Trigger IMMUNE FEVER on 3+ Combo (2+ with Enzyme Siphon) OR >=20% Mega Slice!
+            int feverComboNeed = HasMutation(MutationId.EnzymeSiphon) ? 2 : 3;
+            float feverDur = 6.5f + ActiveSetup.UpgradeFeverLv * 1.0f + (HasSplice(ApexSpliceId.GoldenSymbiosis) ? 4.0f : 0f);
             bool triggeredFever = false;
-            if ((ComboChain >= 3 || cut.PercentClaimed >= 20f) && FeverTimer < 4.5f)
+            if ((ComboChain >= feverComboNeed || cut.PercentClaimed >= 20f) && FeverTimer < feverDur * 0.7f)
             {
-                FeverTimer = 6.5f;
+                FeverTimer = feverDur;
                 triggeredFever = true;
             }
 
             int basePts = (int)MathF.Round(cut.PercentClaimed * 125f);
-            float cautMult = cut.IsCauterized ? 1.85f : 1.0f;
+            float cautMult = cut.IsCauterized
+                ? ((ActiveSetup.Pacts & BioHazardPact.FragileFilament) != 0 ? 2.40f : 1.85f)
+                : 1.0f;
             float comboMult = 1f + (ComboChain - 1) * 0.25f;
             float feverMult = IsFeverActive ? 2.0f : 1.0f;
-            Score += (int)(basePts * cautMult * comboMult * feverMult);
-            Enzymes += Math.Max(1, (int)(cut.PercentClaimed * (cut.IsCauterized ? 1.0f : 0.4f)));
+            Score += (int)(basePts * cautMult * comboMult * feverMult * RewardMultiplier);
+            Enzymes += Math.Max(1, (int)MathF.Round(cut.PercentClaimed * (cut.IsCauterized ? 1.0f : 0.4f) * EnzymeMultiplier));
             LastCut = cut;
+
+            if (cut.PercentClaimed >= 40f)
+            {
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "achievement",
+                    Position = cut.CenterOfMass,
+                    Value = (int)AchievementId.Surgical40
+                });
+            }
 
             if (cut.IsCauterized)
             {
@@ -695,8 +1327,17 @@ namespace ImmuneVector.Core
             if (Board.ClearedPercent >= Config.ClearTargetPercent)
             {
                 int bonus = (int)((Board.ClearedPercent - Config.ClearTargetPercent) * 500f);
-                Score += 2500 + Math.Max(0, bonus);
-                Enzymes += 25 + StageNumber * 5;
+                Score += (int)((2500 + Math.Max(0, bonus)) * RewardMultiplier);
+                Enzymes += Math.Max(1, (int)MathF.Round((25 + StageNumber * 6) * EnzymeMultiplier));
+
+                // Stage-Clear Dissolve Fountain: vaporize remaining viruses & boss into golden Enzymes!
+                for (int i = 0; i < Viruses.Count; i++)
+                    SpawnEnzymeBurst(Viruses[i].Position, 2, valueEach: 2);
+                SpawnEnzymeBurst(Boss.Position, 10, valueEach: 3);
+                Viruses.Clear();
+                Projectiles.Clear();
+                Tripwires.Clear();
+
                 Phase = SimPhase.StageClear;
                 FrameEvents.Add(new SimEvent
                 {
@@ -705,6 +1346,11 @@ namespace ImmuneVector.Core
                     Value = Board.ClearedPercent,
                     Label = Board.ClearedPercent >= 90f ? "S-RANK STERILIZED!" : "SECTOR PURIFIED!"
                 });
+                FrameEvents.Add(new SimEvent { Kind = "achievement", Position = cut.CenterOfMass, Value = (int)AchievementId.FirstPurify });
+                if (!TookHitThisStage)
+                    FrameEvents.Add(new SimEvent { Kind = "achievement", Position = cut.CenterOfMass, Value = (int)AchievementId.UntouchedOrgan });
+                if (ActiveSetup.IsDailyOutbreak)
+                    FrameEvents.Add(new SimEvent { Kind = "achievement", Position = cut.CenterOfMass, Value = (int)AchievementId.DailyChampion });
             }
         }
 
@@ -778,14 +1424,24 @@ namespace ImmuneVector.Core
             Regrowth.Cancel(Board);
         }
 
-        private void FireAntibodyLaserBolt()
+        private void FireAntibodyLaserBolt(Vec2 origin)
         {
             Vec2 target = Boss.Position;
-            float bestDistSq = Vec2.DistanceSquared(Player.VisualPos, Boss.Position);
+            float bestDistSq = Vec2.DistanceSquared(origin, Boss.Position);
+
+            if (TwinBoss != null)
+            {
+                float td = Vec2.DistanceSquared(origin, TwinBoss.Position);
+                if (td < bestDistSq)
+                {
+                    bestDistSq = td;
+                    target = TwinBoss.Position;
+                }
+            }
 
             for (int i = 0; i < Viruses.Count; i++)
             {
-                float dSq = Vec2.DistanceSquared(Player.VisualPos, Viruses[i].Position);
+                float dSq = Vec2.DistanceSquared(origin, Viruses[i].Position);
                 if (dSq < bestDistSq)
                 {
                     bestDistSq = dSq;
@@ -793,18 +1449,19 @@ namespace ImmuneVector.Core
                 }
             }
 
-            Vec2 dir = (target - Player.VisualPos).Normalized();
+            Vec2 dir = (target - origin).Normalized();
             PlayerBolts.Add(new PlayerBolt
             {
-                Position = Player.VisualPos + dir * 1.4f,
+                Position = origin + dir * 1.4f,
                 Velocity = dir * 56f,
                 FromTurret = false
             });
-            FrameEvents.Add(new SimEvent { Kind = "laser_shot", Position = Player.VisualPos });
+            FrameEvents.Add(new SimEvent { Kind = "laser_shot", Position = origin });
         }
 
         private void UpdateTurrets(float dt)
         {
+            bool amp = HasMutation(MutationId.TurretAmplifier);
             for (int i = 0; i < Turrets.Count; i++)
             {
                 var t = Turrets[i];
@@ -828,13 +1485,25 @@ namespace ImmuneVector.Core
                 t.FireCooldown -= dt;
                 if (t.FireCooldown <= 0f)
                 {
-                    t.FireCooldown = 1.45f;
+                    t.FireCooldown = amp ? 0.88f : 1.45f;
                     PlayerBolts.Add(new PlayerBolt
                     {
                         Position = t.Position + dir * 1.5f,
                         Velocity = dir * 48f,
                         FromTurret = true
                     });
+                    if (amp)
+                    {
+                        float spread = 0.14f;
+                        float a = t.AimAngle + spread;
+                        Vec2 d2 = new Vec2(MathF.Cos(a), MathF.Sin(a));
+                        PlayerBolts.Add(new PlayerBolt
+                        {
+                            Position = t.Position + d2 * 1.5f,
+                            Velocity = d2 * 48f,
+                            FromTurret = true
+                        });
+                    }
                     FrameEvents.Add(new SimEvent { Kind = "turret_fire", Position = t.Position });
                 }
             }
@@ -952,91 +1621,224 @@ namespace ImmuneVector.Core
             Fuse.Position = new Vec2(a.X + (b.X - a.X) * frac + 0.5f, a.Y + (b.Y - a.Y) * frac + 0.5f);
         }
 
-        private void UpdateBoss(float dt)
+        private void UpdateBossEntity(BossEntity boss, float dt)
         {
-            Boss.PulsePhase += dt * (IsBossEnraged ? 5.6f : 4.0f);
+            boss.PulsePhase += dt * (IsBossEnraged ? 5.6f : 4.0f);
+            if (boss.PhaseBlinkFlash > 0f)
+                boss.PhaseBlinkFlash = MathF.Max(0f, boss.PhaseBlinkFlash - dt * 2.2f);
+            if (boss.ChilledTimer > 0f)
+                boss.ChilledTimer = MathF.Max(0f, boss.ChilledTimer - dt);
             if (IsCryoFrozen) return;
 
-            if (Boss.StunTimer > 0f)
+            float chillMult = boss.ChilledTimer > 0f ? 0.62f : 1.0f;
+            float bdt = dt * chillMult;
+
+            if (boss.StunTimer > 0f)
             {
-                Boss.StunTimer = MathF.Max(0f, Boss.StunTimer - dt);
+                boss.StunTimer = MathF.Max(0f, boss.StunTimer - dt);
                 return;
             }
 
-            if (IsBossEnraged || StageNumber >= 2)
+            // Organ-specific signature boss behavior!
+            boss.SpecialCooldown -= bdt;
+            if (boss.SpecialCooldown <= 0f)
             {
-                Boss.SporeBurstCooldown -= dt;
-                if (Boss.SporeBurstCooldown <= 0f)
+                switch (boss.Kind)
                 {
-                    Boss.SporeBurstCooldown = IsBossEnraged ? 4.4f : 6.4f;
-                    int shots = IsBossEnraged ? 6 : 4;
-                    float baseAng = Boss.PulsePhase * 0.5f;
+                    case OrganBossKind.AlveolarSpore:
+                        boss.SpecialCooldown = IsBossEnraged ? 5.2f : 7.0f;
+                        if (Viruses.Count < 9)
+                            SpawnVirus(VirusKind.SporeMite, boss.Position + new Vec2(2f, -2f));
+                        break;
+
+                    case OrganBossKind.MyelinWeaver:
+                        boss.SpecialCooldown = IsBossEnraged ? 4.4f : 5.8f;
+                        if (Tripwires.Count < 2)
+                        {
+                            float ang = (float)(_rng.NextDouble() * Math.PI * 2.0);
+                            Vec2 dir = new Vec2(MathF.Cos(ang), MathF.Sin(ang));
+                            Tripwires.Add(new BossTripwire
+                            {
+                                Start = boss.Position - dir * 18f,
+                                End = boss.Position + dir * 18f,
+                                TelegraphTimer = 1.15f,
+                                ActiveTimer = 2.6f
+                            });
+                            FrameEvents.Add(new SimEvent { Kind = "boss_telegraph", Position = boss.Position, Label = "NEURAL TRIPWIRE!" });
+                        }
+                        break;
+
+                    case OrganBossKind.PrionCrystal:
+                        boss.SpecialCooldown = IsBossEnraged ? 4.5f : 6.0f;
+                        if (boss.ChilledTimer <= 0f)
+                        {
+                            // Phase-blink to a distant infected pocket!
+                            for (int attempt = 0; attempt < 20; attempt++)
+                            {
+                                int bx = 12 + _rng.Next(Math.Max(1, Board.Width - 24));
+                                int by = 12 + _rng.Next(Math.Max(1, Board.Height - 24));
+                                if (!Board.IsInfected(bx, by)) continue;
+                                Vec2 cand = new Vec2(bx + 0.5f, by + 0.5f);
+                                if (Vec2.DistanceSquared(cand, Player.VisualPos) < 22f * 22f) continue;
+                                boss.Position = cand;
+                                boss.PhaseBlinkFlash = 1.0f;
+                                FrameEvents.Add(new SimEvent { Kind = "boss_telegraph", Position = cand, Label = "PRION BLINK!" });
+                                break;
+                            }
+                        }
+                        break;
+
+                    case OrganBossKind.VascularLeech:
+                        boss.SpecialCooldown = 4.5f;
+                        TryGnawAdjacentHealing(boss.Position);
+                        break;
+
+                    default:
+                        boss.SpecialCooldown = 6.0f;
+                        break;
+                }
+            }
+
+            if (IsBossEnraged || StageNumber >= 2 || boss.Kind == OrganBossKind.AlveolarSpore)
+            {
+                boss.SporeBurstCooldown -= bdt;
+                if (boss.SporeBurstCooldown <= 0f && Projectiles.Count < 18)
+                {
+                    boss.SporeBurstCooldown = boss.Kind == OrganBossKind.AlveolarSpore
+                        ? (IsBossEnraged ? 3.8f : 5.0f)
+                        : (IsBossEnraged ? 4.4f : 6.4f);
+                    int shots = boss.Kind == OrganBossKind.AlveolarSpore ? 8 : (IsBossEnraged ? 6 : 4);
+                    float baseAng = boss.PulsePhase * 0.5f;
                     for (int s = 0; s < shots; s++)
                     {
                         float a = baseAng + s * (MathF.PI * 2f / shots);
                         Projectiles.Add(new VirusProjectile
                         {
-                            Position = Boss.Position + new Vec2(MathF.Cos(a), MathF.Sin(a)) * (Boss.Radius * 0.8f),
+                            Position = boss.Position + new Vec2(MathF.Cos(a), MathF.Sin(a)) * (boss.Radius * 0.8f),
                             Velocity = new Vec2(MathF.Cos(a), MathF.Sin(a)) * 20f,
                             FromBoss = true
                         });
                     }
-                    FrameEvents.Add(new SimEvent { Kind = "boss_shot", Position = Boss.Position });
+                    FrameEvents.Add(new SimEvent { Kind = "boss_shot", Position = boss.Position });
                 }
             }
 
-            if (Boss.LungeTelegraphTimer > 0f)
+            if (boss.LungeTelegraphTimer > 0f)
             {
-                Boss.LungeTelegraphTimer -= dt;
-                if (Boss.LungeTelegraphTimer <= 0f)
+                boss.LungeTelegraphTimer -= bdt;
+                if (boss.LungeTelegraphTimer <= 0f)
                 {
-                    Boss.LungeActiveTimer = 0.72f;
-                    Boss.Velocity = Boss.LungeDir * (Boss.BaseSpeed * (IsBossEnraged ? 2.1f : 1.85f));
-                    FrameEvents.Add(new SimEvent { Kind = "boss_lunge", Position = Boss.Position });
+                    boss.LungeActiveTimer = 0.72f;
+                    boss.Velocity = boss.LungeDir * (boss.BaseSpeed * (IsBossEnraged ? 2.1f : 1.85f));
+                    FrameEvents.Add(new SimEvent { Kind = "boss_lunge", Position = boss.Position });
                 }
                 return;
             }
 
-            if (Boss.LungeActiveTimer > 0f)
+            if (boss.LungeActiveTimer > 0f)
             {
-                Boss.LungeActiveTimer -= dt;
-                if (Boss.LungeActiveTimer <= 0f)
+                boss.LungeActiveTimer -= bdt;
+                if (boss.LungeActiveTimer <= 0f)
                 {
-                    Boss.Velocity = Boss.Velocity.Normalized() * (Boss.BaseSpeed * (IsBossEnraged ? 1.15f : 1.0f));
-                    Boss.LungeCooldown = MathF.Max(2.5f, 4.8f - StageNumber * 0.22f);
+                    boss.Velocity = boss.Velocity.Normalized() * (boss.BaseSpeed * (IsBossEnraged ? 1.15f : 1.0f));
+                    boss.LungeCooldown = MathF.Max(2.5f, 4.8f - StageNumber * 0.22f);
                 }
             }
             else
             {
-                Boss.LungeCooldown -= dt;
-                if (Boss.LungeCooldown <= 0f && Player.IsCutting)
+                boss.LungeCooldown -= bdt;
+                if (boss.LungeCooldown <= 0f && Player.IsCutting)
                 {
-                    Boss.LungeTelegraphTimer = 0.72f;
-                    Boss.LungeDir = (Player.VisualPos - Boss.Position).Normalized();
-                    FrameEvents.Add(new SimEvent { Kind = "boss_telegraph", Position = Boss.Position });
+                    boss.LungeTelegraphMax = 0.78f;
+                    boss.LungeTelegraphTimer = boss.LungeTelegraphMax;
+                    boss.LungeDir = (Player.VisualPos - boss.Position).Normalized();
+                    FrameEvents.Add(new SimEvent { Kind = "boss_telegraph", Position = boss.Position });
                     return;
                 }
             }
 
-            if (Boss.SquishTimer > 0f)
-                Boss.SquishTimer = MathF.Max(0f, Boss.SquishTimer - dt);
+            if (boss.SquishTimer > 0f)
+                boss.SquishTimer = MathF.Max(0f, boss.SquishTimer - dt);
 
-            Vec2 prevVel = Boss.Velocity;
-            MoveAndBounceInInfected(ref Boss.Position, ref Boss.Velocity, Boss.Radius * 0.78f, dt);
-            if (MathF.Sign(prevVel.X) != MathF.Sign(Boss.Velocity.X) || MathF.Sign(prevVel.Y) != MathF.Sign(Boss.Velocity.Y))
-                Boss.SquishTimer = 0.24f;
+            Vec2 prevVel = boss.Velocity;
+            MoveAndBounceInInfected(ref boss.Position, ref boss.Velocity, boss.Radius * 0.78f, bdt);
+            if (MathF.Sign(prevVel.X) != MathF.Sign(boss.Velocity.X) || MathF.Sign(prevVel.Y) != MathF.Sign(boss.Velocity.Y))
+                boss.SquishTimer = 0.24f;
 
             // Forgiving hitbox (0.70x visual radius) + exact impact point reporting!
-            if (Player.IsCutting && TryHitTrailOrPlayer(Boss.Position, Boss.Radius * 0.70f, out Vec2 impactPos))
+            if (Player.IsCutting && TryHitTrailOrPlayer(boss.Position, boss.Radius * 0.70f, out Vec2 impactPos))
             {
+                string bName = RoguelikeCatalog.BossName(boss.Kind);
                 TriggerPlayerDamage(
-                    killerName: "APEX BOSS",
-                    causeSummary: "SEVERED: APEX BOSS",
-                    counterTip: "Dodge the red aim line!",
+                    killerName: bName,
+                    causeSummary: $"SEVERED: {bName}",
+                    counterTip: "Watch the 3-stage coil & aim line!",
                     impactPos: impactPos,
-                    killerPos: Boss.Position,
+                    killerPos: boss.Position,
                     wasTrailSever: true);
             }
+        }
+
+        private void UpdateTripwires(float dt)
+        {
+            if (IsCryoFrozen) return;
+            for (int i = Tripwires.Count - 1; i >= 0; i--)
+            {
+                var tw = Tripwires[i];
+                if (tw.TelegraphTimer > 0f)
+                {
+                    tw.TelegraphTimer -= dt;
+                    continue;
+                }
+                tw.ActiveTimer -= dt;
+                if (tw.ActiveTimer <= 0f)
+                {
+                    Tripwires.RemoveAt(i);
+                    continue;
+                }
+                if (Player.IsCutting && TryHitSegmentWithTrail(tw.Start, tw.End, 1.15f, out Vec2 hitPt))
+                {
+                    TriggerPlayerDamage(
+                        killerName: "NEURAL TRIPWIRE",
+                        causeSummary: "SEVERED: TRIPWIRE",
+                        counterTip: "Wait for crackling laser wire to fade!",
+                        impactPos: hitPt,
+                        killerPos: (tw.Start + tw.End) * 0.5f,
+                        wasTrailSever: true);
+                    return;
+                }
+            }
+        }
+
+        private bool TryHitSegmentWithTrail(Vec2 a, Vec2 b, float radius, out Vec2 hitPt)
+        {
+            float rSq = radius * radius;
+            if (PointToSegmentDistSq(Player.VisualPos, a, b) <= rSq)
+            {
+                hitPt = Player.VisualPos;
+                return true;
+            }
+            for (int i = 0; i < Player.TrailCells.Count; i++)
+            {
+                Vec2 p = new Vec2(Player.TrailCells[i].X + 0.5f, Player.TrailCells[i].Y + 0.5f);
+                if (PointToSegmentDistSq(p, a, b) <= rSq)
+                {
+                    hitPt = p;
+                    return true;
+                }
+            }
+            hitPt = default;
+            return false;
+        }
+
+        private static float PointToSegmentDistSq(Vec2 p, Vec2 a, Vec2 b)
+        {
+            Vec2 ab = b - a;
+            float lenSq = ab.LengthSquared;
+            if (lenSq < 0.0001f) return Vec2.DistanceSquared(p, a);
+            float t = Math.Clamp(((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / lenSq, 0f, 1f);
+            Vec2 proj = new Vec2(a.X + ab.X * t, a.Y + ab.Y * t);
+            return Vec2.DistanceSquared(p, proj);
         }
 
         private void UpdateViruses(float dt)
@@ -1045,7 +1847,9 @@ namespace ImmuneVector.Core
             {
                 VirusEntity v = Viruses[i];
                 v.WobblePhase += dt * 5.2f;
+                if (v.ChilledTimer > 0f) v.ChilledTimer = MathF.Max(0f, v.ChilledTimer - dt);
                 if (IsCryoFrozen) continue;
+                float vdt = v.ChilledTimer > 0f ? dt * 0.58f : dt;
 
                 switch (v.Kind)
                 {
@@ -1143,7 +1947,7 @@ namespace ImmuneVector.Core
                         break;
                 }
 
-                MoveAndBounceInInfected(ref v.Position, ref v.Velocity, v.Radius * 0.72f, dt);
+                MoveAndBounceInInfected(ref v.Position, ref v.Velocity, v.Radius * 0.72f, vdt);
 
                 // Smoothly drag articulated trailing body segments for NecroCreeper
                 if (v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 0)
@@ -1472,6 +2276,25 @@ namespace ImmuneVector.Core
                 return;
             }
 
+            // Phoenix Membrane Mythic Core: converts 1 fatal trail sever per run into a Cauterize nova!
+            if (wasTrailSever && !PhoenixUsed && HasMythic(MythicCoreId.PhoenixMembrane))
+            {
+                PhoenixUsed = true;
+                Boss.StunTimer = MathF.Max(Boss.StunTimer, 3.0f);
+                if (TwinBoss != null) TwinBoss.StunTimer = MathF.Max(TwinBoss.StunTimer, 3.0f);
+                Projectiles.Clear();
+                Player.GrantClotAegis();
+                Player.RespawnOnPerimeter(Board, Config);
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "mythic_core",
+                    Position = impactPos,
+                    Label = "PHOENIX MEMBRANE SAVED!"
+                });
+                return;
+            }
+
+            TookHitThisStage = true;
             Lives--;
             ComboChain = 0;
             ComboTimer = 0f;

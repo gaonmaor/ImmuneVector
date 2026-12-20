@@ -23,6 +23,11 @@ namespace ImmuneVector.Tests
             Run("Mega cut triggers Fever x2 and spawns magnetic Enzyme gems", TestFeverAndEnzymeGems);
             Run("Frame-tap waypoint drives Nanobot around perimeter corners and yields to manual input", TestFrameTapAutopilot);
             Run("Reclaiming >=80% triggers StageClear", TestStageClearThreshold);
+            Run("Mutation Draft prioritizes & awakens Apex Splice evolutions", TestMutationDraftAndApexSplice);
+            Run("Trapping 2+ distinct virus species triggers named Bio-Reaction", TestMultiSpeciesBioReaction);
+            Run("Stage 5 Cytokine Twins spawns TwinBoss and slicing severs tether", TestCytokineTwinsTetherSever);
+            Run("Daily Outbreak seed & Session Export/Restore round-trip cleanly", TestDailyOutbreakAndSessionRestore);
+            Run("Witch-Time Graze & Phoenix Membrane Mythic Core rescue work", TestWitchTimeAndPhoenixCore);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -340,6 +345,130 @@ namespace ImmuneVector.Tests
                 sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
 
             Assert(sim.Phase == SimPhase.StageClear, $"Expected StageClear after >=80% cut, phase was {sim.Phase} ({sim.Board.ClearedPercent:0.1}%)");
+        }
+
+        private static void TestMutationDraftAndApexSplice()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 28, GridHeight = 28 }, seed: 77);
+            sim.StartNewRun();
+            sim.GrantMutationDirectly(MutationId.CryoWake);
+            sim.BeginMutationDraft();
+
+            Assert(sim.Phase == SimPhase.MutationDraft, "BeginMutationDraft should enter MutationDraft phase");
+            Assert(sim.PendingDraftOptions.Count == 3, "Draft should offer 3 evolution cards");
+            Assert(sim.PendingDraftOptions[0].Id == MutationId.VolatileSeam,
+                "Draft should prioritize VolatileSeam to complete Absolute Zero Shatter splice");
+            Assert(sim.PendingDraftOptions[0].CompletesSplice == ApexSpliceId.AbsoluteZeroShatter,
+                "Draft option 0 should advertise AbsoluteZeroShatter completion");
+
+            ApexSpliceId? awakened = sim.PickMutation(0);
+            Assert(awakened == ApexSpliceId.AbsoluteZeroShatter, "Picking VolatileSeam should awaken AbsoluteZeroShatter");
+            Assert(sim.HasSplice(ApexSpliceId.AbsoluteZeroShatter), "Sim must retain active Apex Splice");
+            Assert(sim.Phase == SimPhase.Playing && sim.StageNumber == 2, "Picking mutation must advance to Stage 2 Playing");
+        }
+
+        private static void TestMultiSpeciesBioReaction()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 }, seed: 88);
+            sim.StartNewRun();
+            sim.Boss.Position = new Vec2(24f, 15f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+
+            // Place 2 distinct virus species on the left side of the cut
+            var v1 = sim.SpawnVirus(VirusKind.Spitter, new Vec2(7f, 12f));
+            var v2 = sim.SpawnVirus(VirusKind.SporeMite, new Vec2(9f, 18f));
+            v1.Velocity = new Vec2(0f, 0f);
+            v2.Velocity = new Vec2(0f, 0f);
+
+            for (int step = 0; step < 120 && sim.Board.ClearedPercent < 1f; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+
+            Assert(sim.LastCut != null && !string.IsNullOrEmpty(sim.LastCut.BioReactionName),
+                "Excising 2+ distinct virus species in one cut must trigger a named Bio-Reaction");
+            Assert(sim.IsFeverActive, "Bio-Reaction must trigger Fever x2");
+        }
+
+        private static void TestCytokineTwinsTetherSever()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 99);
+            sim.StartNewRun();
+            sim.SetupStage(5, resetRun: false); // Stage 5 = OrganBossKind.CytokineTwins
+
+            Assert(sim.Boss.Kind == OrganBossKind.CytokineTwins, "Stage 5 must spawn CytokineTwins");
+            Assert(sim.TwinBoss != null, "CytokineTwins must spawn linked TwinBoss");
+
+            // Keep main Boss on right, place TwinBoss on left, slice straight up the middle!
+            sim.Boss.Position = new Vec2(25f, 16f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.TwinBoss!.Position = new Vec2(8f, 16f);
+            sim.TwinBoss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Phages.Clear();
+
+            for (int step = 0; step < 130 && sim.TwinBoss != null; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+
+            Assert(sim.TwinBoss == null && sim.TwinTetherBroken, "Slicing around TwinBoss must sever tether and destroy TwinBoss");
+            Assert(sim.Boss.StunTimer > 0f, "Severing TwinBoss must stun primary Boss");
+        }
+
+        private static void TestDailyOutbreakAndSessionRestore()
+        {
+            var date = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+            var dailyA = RoguelikeCatalog.CreateDailyOutbreak(date);
+            var dailyB = RoguelikeCatalog.CreateDailyOutbreak(date);
+            Assert(dailyA.DailySeed == dailyB.DailySeed && dailyA.Chassis == dailyB.Chassis && dailyA.DailyStarterMutation == dailyB.DailyStarterMutation,
+                "Daily Outbreak seed must be deterministic per UTC date");
+
+            var sim = new GameSimulation(new GameConfig { GridWidth = 28, GridHeight = 28 });
+            sim.StartNewRun(dailyA);
+            sim.GrantMutationDirectly(MutationId.CryoWake);
+            sim.GrantMutationDirectly(MutationId.VolatileSeam);
+            sim.SetupStage(3, resetRun: false);
+            var snap = sim.ExportSession();
+
+            var restored = new GameSimulation(new GameConfig { GridWidth = 28, GridHeight = 28 });
+            restored.RestoreSession(snap);
+            Assert(restored.StageNumber == 3, "Restored session must preserve StageNumber");
+            Assert(restored.HasMutation(MutationId.CryoWake) && restored.HasSplice(ApexSpliceId.AbsoluteZeroShatter),
+                "Restored session must preserve Mutations and Apex Splices");
+            Assert(restored.ActiveSetup.IsDailyOutbreak && restored.ActiveSetup.DailySeed == dailyA.DailySeed,
+                "Restored session must preserve Daily Outbreak metadata");
+        }
+
+        private static void TestWitchTimeAndPhoenixCore()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 }, seed: 55);
+            sim.StartNewRun();
+            sim.GrantMutationDirectly(MutationId.WitchTimeGraze);
+            sim.ActiveMythicCores.Add(MythicCoreId.PhoenixMembrane);
+            sim.Boss.Position = new Vec2(26f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+
+            // Drain initial 1.5s spawn invulnerability safely before cutting
+            for (int i = 0; i < 60 && sim.Player.InvulnerableTimer > 0f; i++)
+                sim.Update(0.03f, new InputSnapshot());
+
+            // Enter cutting state
+            for (int i = 0; i < 6; i++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            Assert(sim.Player.IsCutting, "Player must be cutting");
+
+            // Spawn a virus at graze distance (3.8 cells away) -> triggers Witch-Time!
+            var grazer = sim.SpawnVirus(VirusKind.SporeMite, sim.Player.VisualPos + new Vec2(3.8f, 0f));
+            grazer.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.02f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            Assert(sim.IsWitchTimeActive, "Near-miss graze with WitchTimeGraze must trigger Witch-Time slow-mo");
+
+            // Now move virus directly onto active trail -> PhoenixMembrane must save without losing a life!
+            int livesBefore = sim.Lives;
+            grazer.Position = sim.Player.VisualPos;
+            sim.Update(0.02f, new InputSnapshot());
+            Assert(sim.PhoenixUsed && sim.Lives == livesBefore, "PhoenixMembrane must absorb 1 fatal trail sever without losing a life");
         }
     }
 }

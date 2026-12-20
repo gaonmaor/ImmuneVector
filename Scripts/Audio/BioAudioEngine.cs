@@ -56,6 +56,23 @@ namespace ImmuneVector.Audio
         private static readonly float[] BioNodeArpFreqs = { 523.25f, 659.25f, 783.99f, 1046.5f };
         private static readonly float[] FeverArpFreqs = { 587.33f, 739.99f, 880f, 1174.66f, 1479.98f };
         private static readonly float[] StageClearArpFreqs = { 440f, 554.37f, 659.25f, 880f, 1108.73f };
+        private static readonly float[] SpliceFanfareFreqs = { 523.25f, 659.25f, 783.99f, 1046.5f, 1318.5f, 1567.98f };
+        private static readonly float[] MythicArpFreqs = { 392f, 587.33f, 783.99f, 1174.66f, 1567.98f };
+        private static readonly float[] TrophyChimeFreqs = { 659.25f, 987.77f, 1318.5f };
+        private bool _suspended;
+
+        public void SetSuspended(bool suspended)
+        {
+            _suspended = suspended;
+            if (IsWeb)
+            {
+                if (suspended)
+                    JavaScriptBridge.Eval("window.__ivWebAudio&&window.__ivWebAudio.stopMusic();");
+                return;
+            }
+            if (_musicPlayer != null)
+                _musicPlayer.StreamPaused = suspended;
+        }
 
         public override void _Ready()
         {
@@ -120,7 +137,7 @@ namespace ImmuneVector.Audio
                 return;
             }
 
-            if (_musicPlayer == null) return;
+            if (_musicPlayer == null || _suspended) return;
 
             if (splashActive || _musicMuted)
             {
@@ -187,6 +204,13 @@ namespace ImmuneVector.Audio
             RegisterClip("fuse_ignite", SynthTonePcm(0.18f, 960f, 1480f, 0.26f, wave: 2));
             RegisterClip("player_hit", SynthHitPcm(0.36f));
             RegisterClip("stage_clear", SynthArpPcm(0.62f, StageClearArpFreqs, 0.38f));
+            RegisterClip("mutation_pick", SynthArpPcm(0.30f, BioNodeArpFreqs, 0.34f));
+            RegisterClip("apex_splice", SynthArpPcm(0.68f, SpliceFanfareFreqs, 0.42f));
+            RegisterClip("bio_reaction", SynthArpPcm(0.42f, FeverArpFreqs, 0.38f));
+            RegisterClip("witch_time", SynthTonePcm(0.32f, 980f, 340f, 0.28f, wave: 0));
+            RegisterClip("mythic_core", SynthArpPcm(0.64f, MythicArpFreqs, 0.40f));
+            RegisterClip("twin_sever", SynthCauterizePcm(0.54f));
+            RegisterClip("achievement_unlock", SynthArpPcm(0.36f, TrophyChimeFreqs, 0.36f));
             RegisterClip("wolf_howl", SynthWolfHowlPcm(1.28f));
             RegisterClip("nose_plop", SynthNosePlopPcm(1.15f));
         }

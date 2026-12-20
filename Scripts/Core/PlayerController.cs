@@ -163,7 +163,11 @@ namespace ImmuneVector.Core
             out bool cutCompleted,
             out bool turnedCorner,
             out bool abilityActivated,
-            bool feverActive = false)
+            bool feverActive = false,
+            float speedMult = 1.0f,
+            float shieldDrainMult = 1.0f,
+            float clotDurationBonus = 0f,
+            float clotCooldownMult = 1.0f)
         {
             cutCompleted = false;
             turnedCorner = false;
@@ -177,8 +181,8 @@ namespace ImmuneVector.Core
 
             if (input.AbilityPressed && ClotPulseCooldownTimer <= 0f)
             {
-                ClotPulseTimer = config.ClotPulseDuration;
-                ClotPulseCooldownTimer = config.ClotPulseCooldown;
+                ClotPulseTimer = config.ClotPulseDuration + clotDurationBonus;
+                ClotPulseCooldownTimer = MathF.Max(1.5f, config.ClotPulseCooldown * clotCooldownMult);
                 abilityActivated = true;
             }
 
@@ -202,10 +206,10 @@ namespace ImmuneVector.Core
 
             if (!IsCutting)
             {
-                Shield = MathF.Max(0f, Shield - config.ShieldDrainPerSec * dt);
+                Shield = MathF.Max(0f, Shield - config.ShieldDrainPerSec * shieldDrainMult * dt);
             }
 
-            float baseSpeed = IsCutting ? config.CutSpeedCellsPerSec : config.PerimeterSpeedCellsPerSec;
+            float baseSpeed = (IsCutting ? config.CutSpeedCellsPerSec : config.PerimeterSpeedCellsPerSec) * speedMult;
             if (IsCutting && input.OverdriveHeld)
                 baseSpeed *= config.OverdriveMultiplier;
             if (HyperScalpelTimer > 0f)

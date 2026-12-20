@@ -4,6 +4,13 @@ uniform sampler2D mask_tex : filter_nearest;
 uniform vec2 grid_size = vec2(120.0, 100.0);
 uniform float time_sec = 0.0;
 uniform float cryo_factor = 0.0;
+uniform float witch_factor = 0.0;
+uniform int biome_id = 0; // 0=Cardiac, 1=Vascular, 2=Pulmonary, 3=Neural, 4=Lymphatic, 5=Marrow
+uniform vec2 player_uv = vec2(0.5, 0.95);
+uniform float player_cutting = 0.0;
+uniform vec2 cut_wave_origin = vec2(0.5, 0.5);
+uniform float cut_wave_age = 9.0;
+uniform float cut_wave_caut = 0.0;
 uniform vec3 tissue_primary = vec3(0.08, 0.72, 0.68);
 uniform vec3 tissue_secondary = vec3(0.95, 0.56, 0.24);
 uniform vec3 infected_tint = vec3(0.24, 0.05, 0.28);
@@ -25,15 +32,50 @@ float hexPattern(vec2 uv) {
 }
 
 vec3 computeHealthyTissue(vec2 uv) {
-    vec2 p = uv * vec2(12.0, 10.0);
-    float w1 = sin(p.x * 1.4 + sin(p.y * 1.1 + time_sec * 0.6) * 1.8);
-    float w2 = cos(p.y * 1.6 - cos(p.x * 1.2 - time_sec * 0.45) * 1.6);
-    float vessel = smoothstep(0.45, 0.92, abs(w1 * w2));
-    float microGlow = 0.5 + 0.5 * sin((p.x + p.y) * 2.2 - time_sec * 1.2);
-
-    vec3 baseCol = mix(tissue_primary * 0.24, tissue_primary * 0.62, microGlow);
-    vec3 veinCol = mix(tissue_primary * 1.1, tissue_secondary * 1.15, 0.55);
-    vec3 col = mix(baseCol, veinCol, vessel * 0.72);
+    vec3 col;
+    if (biome_id == 0) {
+        // 0: CARDIAC — Pulsing striated muscle fibers + warm arterial heartbeat!
+        float beat = 0.5 + 0.5 * sin(time_sec * 4.4);
+        float pulse = pow(beat, 3.0);
+        vec2 p = uv * vec2(18.0, 14.0);
+        float fiber = sin(p.x * 2.4 + sin(p.y * 1.1 + time_sec * 0.7) * 2.1);
+        float striation = smoothstep(0.35, 0.92, abs(fiber));
+        col = mix(tissue_primary * 0.28, tissue_primary * (0.72 + pulse * 0.28), striation);
+        col += tissue_secondary * (pulse * 0.16 * smoothstep(0.65, 0.98, abs(fiber)));
+    } else if (biome_id == 1) {
+        // 1: VASCULAR — Branching capillary streams with drifting oxygen corpuscles
+        vec2 p = uv * vec2(12.0, 10.0);
+        float w1 = sin(p.x * 1.5 + sin(p.y * 1.2 + time_sec * 0.9) * 1.9);
+        float w2 = cos(p.y * 1.6 - cos(p.x * 1.3 - time_sec * 0.65) * 1.7);
+        float vessel = smoothstep(0.42, 0.94, abs(w1 * w2));
+        col = mix(tissue_primary * 0.25, mix(tissue_primary, tissue_secondary, 0.45), vessel * 0.80);
+    } else if (biome_id == 2) {
+        // 2: PULMONARY — Breathing translucent honeycomb alveoli sacs!
+        float breath = 1.0 + 0.05 * sin(time_sec * 2.1);
+        float alv = hexPattern(uv * vec2(20.0, 16.0) * breath);
+        float glow = 0.5 + 0.5 * sin((uv.x + uv.y) * 12.0 - time_sec * 1.5);
+        col = mix(tissue_primary * 0.28, tissue_primary * 0.76, glow);
+        col = mix(col, tissue_secondary * 1.08, alv * 0.56);
+    } else if (biome_id == 3) {
+        // 3: NEURAL — Firing synaptic axons with traveling golden-cyan action potentials!
+        vec2 p = uv * vec2(14.0, 12.0);
+        float grid = abs(sin(p.x * 1.6 + sin(p.y * 1.5) * 1.4) * sin(p.y * 1.6 - cos(p.x * 1.3) * 1.4));
+        float axon = smoothstep(0.18, 0.02, grid);
+        float spark = smoothstep(0.84, 0.99, sin((uv.x * 24.0 + uv.y * 18.0) - time_sec * 6.5));
+        col = tissue_primary * 0.30 + tissue_primary * axon * 0.75 + tissue_secondary * axon * spark * 1.15;
+    } else if (biome_id == 4) {
+        // 4: LYMPHATIC — Swirling bioluminescent germinal nodules
+        vec2 p = uv * vec2(10.0, 8.5);
+        float swirl = sin(p.x * 1.8 + cos(p.y * 1.8 + time_sec * 0.85) * 1.8);
+        float rings = smoothstep(0.30, 0.90, abs(swirl));
+        col = mix(tissue_primary * 0.26, mix(tissue_primary, tissue_secondary, 0.52), rings * 0.78);
+    } else {
+        // 5: MARROW — Golden trabecular spongy bone lattice with glowing stem cells
+        float mesh = hexPattern(uv * vec2(26.0, 22.0));
+        float wave = 0.5 + 0.5 * sin(uv.x * 16.0 - uv.y * 12.0 + time_sec * 1.6);
+        col = mix(tissue_primary * 0.30, tissue_primary * 0.78, wave);
+        col = mix(col, tissue_secondary * 1.12, mesh * 0.54);
+    }
 
     // Subtle organic cellular nuclei dots
     vec2 cellId = floor(uv * vec2(26.0, 22.0));
@@ -47,16 +89,15 @@ vec3 computeHealthyTissue(vec2 uv) {
 
 vec3 computeInfectedMass(vec2 uv) {
     vec2 p = uv * vec2(11.0, 9.0);
-    // Multi-angle organic dark-field cytoplasm waves (not uniform stripes)
     float w1 = sin(p.x * 1.3 + p.y * 0.9 + time_sec * 0.7);
     float w2 = cos(p.y * 1.5 - p.x * 0.8 - time_sec * 0.55);
     float w3 = sin((p.x - p.y) * 1.1 + sin(p.x * 0.7 + p.y * 0.6 + time_sec * 0.4) * 1.7);
     float organic = 0.5 + 0.5 * (w1 * w2 * 0.65 + w3 * 0.35);
     float web = smoothstep(0.76, 0.98, abs(w1 + w2) * 0.5);
 
-    vec3 darkVoid = vec3(0.018, 0.020, 0.048);
-    vec3 col = mix(darkVoid, infected_tint * 0.44, organic * 0.52);
-    col += infected_tint * web * 0.22;
+    vec3 darkVoid = vec3(0.016, 0.018, 0.046);
+    vec3 col = mix(darkVoid, infected_tint * 0.46, organic * 0.54);
+    col += infected_tint * web * 0.24;
 
     // Subtle microscope dark-field bokeh dust
     vec2 dustUv = uv * vec2(18.0, 15.0) + vec2(time_sec * 0.05, -time_sec * 0.03);
@@ -65,11 +106,17 @@ vec3 computeInfectedMass(vec2 uv) {
     float dRnd = hash21(dId);
     if (dRnd > 0.78) {
         float mote = smoothstep(0.22, 0.03, length(dF));
-        col += vec3(0.32, 0.18, 0.48) * mote * 0.20;
+        col += vec3(0.32, 0.18, 0.48) * mote * 0.22;
     }
 
-    // Cryo-stasis frosty overlay
-    col = mix(col, vec3(0.08, 0.32, 0.46) + col * 0.5, cryo_factor * 0.65);
+    // Dynamic bioluminescent rim-glow cast by Nanobot scalpel onto nearby cytoplasm!
+    float pd = length((uv - player_uv) * vec2(1.2, 1.0));
+    float nanobotGlow = exp(-pd * pd * 34.0) * (0.20 + player_cutting * 0.28);
+    col += mix(vec3(0.16, 0.85, 1.0), vec3(1.0, 0.84, 0.34), player_cutting * 0.45) * nanobotGlow;
+
+    // Cryo-stasis frost + Witch-Time violet chrono sheen
+    col = mix(col, vec3(0.08, 0.34, 0.48) + col * 0.5, cryo_factor * 0.65);
+    col = mix(col, vec3(0.18, 0.08, 0.36) + col * 0.6, witch_factor * 0.45);
     return col;
 }
 
@@ -81,43 +128,47 @@ void fragment() {
 
     vec3 col;
     if (stateVal < 0.12) {
-        // OuterMembrane
         col = vec3(0.04, 0.12, 0.19);
     } else if (stateVal < 0.37) {
-        // Infected
         col = computeInfectedMass(UV);
     } else if (stateVal < 0.62) {
-        // Active cutting trail filament
         float flow = 0.5 + 0.5 * sin((UV.x + UV.y) * 90.0 - time_sec * 14.0);
         col = mix(vec3(0.22, 0.95, 1.0), vec3(1.0, 0.88, 0.35), flow * 0.65);
     } else if (stateVal < 0.87) {
-        // Healing tissue (revealed healthy organ, softer luminance)
-        col = computeHealthyTissue(UV) * 0.88;
+        col = computeHealthyTissue(UV) * 0.90;
         if (isRegrowthWarn > 0.5) {
             float alarm = 0.5 + 0.5 * sin(time_sec * 16.0);
             col = mix(col, vec3(1.0, 0.18, 0.48), 0.35 + alarm * 0.48);
         }
     } else {
-        // Cauterized permanent armored lattice
-        col = computeHealthyTissue(UV) * 1.12;
+        col = computeHealthyTissue(UV) * 1.14;
         float hex = hexPattern(UV * vec2(34.0, 28.0));
         float shimmer = 0.65 + 0.35 * sin((UV.x * 14.0 - UV.y * 10.0) + time_sec * 2.2);
         vec3 armorCol = mix(vec3(0.28, 0.94, 0.92), vec3(1.0, 0.84, 0.36), shimmer * 0.55);
-        col = mix(col, armorCol, hex * 0.48);
+        col = mix(col, armorCol, hex * 0.50);
+    }
+
+    // Luminous Cauterize / Cut Wavefront sweeping across newly reclaimed territory!
+    if (cut_wave_age < 0.85 && stateVal >= 0.62) {
+        float dist = length((UV - cut_wave_origin) * vec2(1.2, 1.0));
+        float waveR = cut_wave_age * 1.35;
+        float band = exp(-pow((dist - waveR) * 16.0, 2.0)) * (1.0 - cut_wave_age / 0.85);
+        vec3 waveCol = mix(vec3(0.32, 0.98, 1.0), vec3(1.0, 0.90, 0.42), cut_wave_caut);
+        col += waveCol * band * (0.55 + cut_wave_caut * 0.45);
     }
 
     // Crisp luminous dark-field membrane edge on active walkable perimeter
     if (isPerimeter > 0.5) {
         float breath = 0.82 + 0.18 * sin(time_sec * 4.5 + (UV.x + UV.y) * 14.0);
         vec3 rimColor = stateVal > 0.87
-            ? vec3(0.98, 0.88, 0.44)
-            : vec3(0.32, 0.96, 1.0);
-        col = mix(col, rimColor, 0.72 * breath);
+            ? vec3(1.05, 0.92, 0.46)
+            : vec3(0.34, 1.02, 1.06);
+        col = mix(col, rimColor, 0.74 * breath);
     }
 
     // Subtle microscope vignette on slide borders
     vec2 centered = UV - 0.5;
-    float vig = 1.0 - dot(centered, centered) * 0.42;
+    float vig = 1.0 - dot(centered, centered) * 0.40;
     col *= vig;
 
     COLOR = vec4(col, 1.0);

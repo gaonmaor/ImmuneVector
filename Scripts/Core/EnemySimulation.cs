@@ -5,6 +5,8 @@ namespace ImmuneVector.Core
 {
     public sealed class BossEntity
     {
+        public OrganBossKind Kind = OrganBossKind.CardiacApex;
+        public bool IsTwin;
         public Vec2 Position;
         public Vec2 Velocity;
         public float Radius = 4.8f;
@@ -12,12 +14,47 @@ namespace ImmuneVector.Core
         public float StunTimer;
         public float LungeCooldown = 4.8f;
         public float LungeTelegraphTimer;
+        public float LungeTelegraphMax = 0.72f;
         public float LungeActiveTimer;
         public float SporeBurstCooldown = 6.5f;
+        public float SpecialCooldown = 5.5f;
+        public float PhaseBlinkFlash;
         public Vec2 LungeDir;
         public float Integrity = 100f;
         public float PulsePhase;
         public float SquishTimer;
+        public float ChilledTimer;
+
+        /// <summary>0 = idle, 0..1 = wind-up progression (0..0.45 coil pullback, 0.45..1.0 rune lock).</summary>
+        public float WindupProgress => LungeTelegraphTimer > 0f && LungeTelegraphMax > 0.01f
+            ? Math.Clamp(1f - (LungeTelegraphTimer / LungeTelegraphMax), 0f, 1f)
+            : 0f;
+
+        public float WoundRatio => Math.Clamp(1f - (Integrity / 100f), 0f, 1f);
+    }
+
+    public sealed class BossTripwire
+    {
+        public Vec2 Start;
+        public Vec2 End;
+        public float TelegraphTimer;
+        public float ActiveTimer;
+        public bool IsLive => TelegraphTimer <= 0f && ActiveTimer > 0f;
+    }
+
+    public sealed class MythicCoreEntity
+    {
+        public MythicCoreId Id;
+        public GridPoint Cell;
+        public Vec2 Position;
+        public float PulsePhase;
+    }
+
+    public sealed class ArcBoltVisual
+    {
+        public Vec2 From;
+        public Vec2 To;
+        public float LifeTimer = 0.24f;
     }
 
     public sealed class EnzymeGem
@@ -41,6 +78,7 @@ namespace ImmuneVector.Core
         public Vec2 TargetDir;
         public int Generation; // For MitosisBlob (0 = can split once, 1 = daughter)
         public int Hp = 1;
+        public float ChilledTimer; // Chilled by Cryo-Wake trail mutation!
         public List<Vec2> BodySegments { get; } = new List<Vec2>(6); // For NecroCreeper segmented worm
     }
 

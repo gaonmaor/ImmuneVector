@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using ImmuneVector.Core;
+using ImmuneVector.Persistence;
 
 namespace ImmuneVector.Rendering
 {
@@ -57,7 +58,9 @@ namespace ImmuneVector.Rendering
         private byte[] _maskBytes = Array.Empty<byte>();
         private Sprite2D? _boardSprite;
         private ShaderMaterial? _boardMaterial;
+        private WorldEnvironment? _worldEnv;
         private Font _labelFont = ThemeDB.FallbackFont;
+        private GraphicsQuality _quality = GraphicsQuality.High;
 
         private readonly List<ShockwaveEffect> _shockwaves = new List<ShockwaveEffect>();
         private readonly List<FloatingCallout> _callouts = new List<FloatingCallout>();
@@ -71,6 +74,9 @@ namespace ImmuneVector.Rendering
         private float _screenFlashAlpha;
         private Color _screenFlashColor = Colors.White;
         private float _trailSparkAccum;
+        private float _cutWaveAge = 9.0f;
+        private Vector2 _cutWaveOrigin = new Vector2(0.5f, 0.5f);
+        private float _cutWaveCaut;
 
         private static readonly (Color Primary, Color Secondary, Color Infected)[] SectorPalettes =
         {
@@ -122,14 +128,45 @@ namespace ImmuneVector.Rendering
             }
 
             ApplySectorPalette(sim.StageNumber);
+            SetupHdrEnvironment();
             UploadMaskIfDirty();
+        }
+
+        private void SetupHdrEnvironment()
+        {
+            // Selective Softlight HDR Bloom (Wyrm-Morph style; safe on Forward+ & Desktop GLES3, bypassed on Low/Med or Web)
+            if (OperatingSystem.IsBrowser() || OS.HasFeature("web")) return;
+            var env = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Canvas,
+                GlowEnabled = false,
+                GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight,
+                GlowHdrThreshold = 1.15f,
+                GlowIntensity = 0.65f,
+                GlowStrength = 0.85f,
+                GlowBloom = 0.14f
+            };
+            _worldEnv = new WorldEnvironment { Environment = env };
+            AddChild(_worldEnv);
+        }
+
+        public void SetQuality(GraphicsQuality quality)
+        {
+            _quality = quality;
+            if (_worldEnv?.Environment != null)
+            {
+                bool enableBloom = quality >= GraphicsQuality.High;
+                _worldEnv.Environment.GlowEnabled = enableBloom;
+                _worldEnv.Environment.GlowIntensity = quality == GraphicsQuality.Ultra ? 0.80f : 0.55f;
+            }
         }
 
         public void ApplySectorPalette(int stageNumber)
         {
             if (_boardMaterial == null) return;
-            int idx = Math.Max(0, (stageNumber - 1) / 2) % SectorPalettes.Length;
+            int idx = Math.Max(0, stageNumber - 1) % SectorPalettes.Length;
             var pal = SectorPalettes[idx];
+            _boardMaterial.SetShaderParameter("biome_id", idx);
             _boardMaterial.SetShaderParameter("tissue_primary", new Vector3(pal.Primary.R, pal.Primary.G, pal.Primary.B));
             _boardMaterial.SetShaderParameter("tissue_secondary", new Vector3(pal.Secondary.R, pal.Secondary.G, pal.Secondary.B));
             _boardMaterial.SetShaderParameter("infected_tint", new Vector3(pal.Infected.R, pal.Infected.G, pal.Infected.B));
@@ -148,6 +185,9 @@ namespace ImmuneVector.Rendering
             switch (ev.Kind)
             {
                 case "cauterize_cut":
+                    _cutWaveAge = 0f;
+                    _cutWaveOrigin = new Vector2(gp.X / MathF.Max(1f, _sim?.Board.Width ?? 120), gp.Y / MathF.Max(1f, _sim?.Board.Height ?? 100));
+                    _cutWaveCaut = 1.0f;
                     _shakeIntensity = MathF.Max(_shakeIntensity, 9.5f);
                     _screenFlashAlpha = 0.24f;
                     _screenFlashColor = new Color(1.0f, 0.88f, 0.42f);
@@ -163,6 +203,9 @@ namespace ImmuneVector.Rendering
                     break;
 
                 case "healing_cut":
+                    _cutWaveAge = 0f;
+                    _cutWaveOrigin = new Vector2(gp.X / MathF.Max(1f, _sim?.Board.Width ?? 120), gp.Y / MathF.Max(1f, _sim?.Board.Height ?? 100));
+                    _cutWaveCaut = 0.0f;
                     _shakeIntensity = MathF.Max(_shakeIntensity, 3.0f);
                     _shockwaves.Add(new ShockwaveEffect
                     {
@@ -172,6 +215,57 @@ namespace ImmuneVector.Rendering
                         Color = new Color(0.28f, 0.95f, 0.92f, 0.78f)
                     });
                     AddCallout(gp, ev.Label, new Color(0.45f, 0.98f, 0.94f));
+                    break;
+
+                case "bio_reaction":
+                case "apex_splice":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 10.5f);
+                    _screenFlashAlpha = 0.26f;
+                    _screenFlashColor = new Color(0.75f, 0.45f, 1.0f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.78f,
+                        MaxRadiusCells = 54f,
+                        Color = new Color(0.92f, 0.62f, 1.0f, 0.98f)
+                    });
+                    SpawnBurst(gp, 34, new Color(1.0f, 0.86f, 0.36f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.92f, 0.48f));
+                    break;
+
+                case "mythic_core":
+                case "twin_sever":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 12.0f);
+                    _screenFlashAlpha = 0.30f;
+                    _screenFlashColor = new Color(1.0f, 0.88f, 0.34f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.85f,
+                        MaxRadiusCells = 62f,
+                        Color = new Color(1.0f, 0.90f, 0.38f, 0.98f)
+                    });
+                    SpawnBurst(gp, 42, new Color(1.0f, 0.90f, 0.40f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.95f, 0.50f));
+                    break;
+
+                case "witch_time":
+                    _screenFlashAlpha = 0.16f;
+                    _screenFlashColor = new Color(0.62f, 0.38f, 1.0f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.48f,
+                        MaxRadiusCells = 28f,
+                        Color = new Color(0.74f, 0.48f, 1.0f, 0.92f)
+                    });
+                    SpawnBurst(gp, 16, new Color(0.76f, 0.52f, 1.0f));
+                    AddCallout(gp, ev.Label, new Color(0.84f, 0.66f, 1.0f));
+                    break;
+
+                case "mutation_pick":
+                    SpawnBurst(gp, 22, new Color(0.36f, 0.98f, 1.0f));
+                    AddCallout(gp, ev.Label, new Color(0.45f, 0.98f, 1.0f));
                     break;
 
                 case "virus_excised":
@@ -331,10 +425,21 @@ namespace ImmuneVector.Rendering
                 if (m.NormPos.Y > 1f) m.NormPos.Y -= 1f;
             }
 
+            if (_cutWaveAge < 2.0f)
+                _cutWaveAge += dt;
+
             if (_boardMaterial != null && _sim != null)
             {
                 _boardMaterial.SetShaderParameter("time_sec", _timeSec);
                 _boardMaterial.SetShaderParameter("cryo_factor", _sim.IsCryoFrozen ? 1.0f : 0.0f);
+                _boardMaterial.SetShaderParameter("witch_factor", _sim.IsWitchTimeActive ? 1.0f : 0.0f);
+                _boardMaterial.SetShaderParameter("player_uv", new Vector2(
+                    _sim.Player.VisualPos.X / _sim.Board.Width,
+                    _sim.Player.VisualPos.Y / _sim.Board.Height));
+                _boardMaterial.SetShaderParameter("player_cutting", _sim.Player.IsCutting ? 1.0f : 0.0f);
+                _boardMaterial.SetShaderParameter("cut_wave_origin", _cutWaveOrigin);
+                _boardMaterial.SetShaderParameter("cut_wave_age", _cutWaveAge);
+                _boardMaterial.SetShaderParameter("cut_wave_caut", _cutWaveCaut);
             }
 
             // Continuous kinetic plasma sparks streaming off Nanobot while cutting!
@@ -595,8 +700,70 @@ namespace ImmuneVector.Rendering
                 DrawCircle(bp, r * 0.72f, Colors.White);
             }
 
-            // Giant Articulated Apex Pathogen Boss
-            DrawBoss(ToScreen(_sim.Boss.Position), ToScreen(_sim.Player.VisualPos), unit);
+            // Rare Golden Mythic Bio-Core Capsule!
+            if (_sim.ActiveMythicCore != null)
+            {
+                var mc = _sim.ActiveMythicCore;
+                Vector2 mp = ToScreen(mc.Position);
+                float pulse = 1f + 0.14f * MathF.Sin(mc.PulsePhase);
+                float mr = unit * 3.1f * pulse;
+                DrawCircle(mp, mr * 1.7f, new Color(1.0f, 0.86f, 0.28f, 0.22f));
+                DrawDiamond(mp, mr, mc.PulsePhase * 0.7f, new Color(1.0f, 0.84f, 0.28f));
+                DrawArc(mp, mr * 1.25f, -mc.PulsePhase, -mc.PulsePhase + Mathf.Pi * 1.5f, 28, new Color(0.45f, 0.98f, 1.0f, 0.95f), 2.4f, true);
+                DrawCenteredText(mp + new Vector2(0f, -mr - 12f), "MYTHIC CORE", Math.Max(11, (int)(unit * 1.45f)), new Color(1.0f, 0.94f, 0.45f));
+            }
+
+            // Myelin Weaver Neural Laser Tripwires!
+            foreach (var tw in _sim.Tripwires)
+            {
+                Vector2 a = ToScreen(tw.Start);
+                Vector2 b = ToScreen(tw.End);
+                if (tw.TelegraphTimer > 0f)
+                {
+                    float blink = 0.45f + 0.55f * MathF.Sin(_timeSec * 24f);
+                    DrawLine(a, b, new Color(1.0f, 0.72f, 0.22f, 0.75f * blink), 2.2f, true);
+                    DrawCircle(a, unit * 1.0f, new Color(1.0f, 0.82f, 0.34f));
+                    DrawCircle(b, unit * 1.0f, new Color(1.0f, 0.82f, 0.34f));
+                }
+                else
+                {
+                    DrawLine(a, b, new Color(1.0f, 0.18f, 0.64f, 0.45f), MathF.Max(7f, unit * 1.8f), true);
+                    DrawLine(a, b, new Color(1.0f, 0.92f, 0.96f, 0.98f), MathF.Max(2.4f, unit * 0.55f), true);
+                    DrawCircle(a, unit * 1.4f, new Color(1.0f, 0.35f, 0.76f));
+                    DrawCircle(b, unit * 1.4f, new Color(1.0f, 0.35f, 0.76f));
+                }
+            }
+
+            // Arc Perimeter & Tesla Membrane Chain Lightning Bolts!
+            foreach (var arc in _sim.ArcBolts)
+            {
+                Vector2 a = ToScreen(arc.From);
+                Vector2 b = ToScreen(arc.To);
+                Vector2 mid = (a + b) * 0.5f + new Vector2(MathF.Sin(_timeSec * 60f) * unit * 2.4f, MathF.Cos(_timeSec * 52f) * unit * 2.4f);
+                var pts = new[] { a, mid, b };
+                DrawPolyline(pts, new Color(0.32f, 0.96f, 1.0f, 0.55f), 5.0f, true);
+                DrawPolyline(pts, Colors.White, 2.0f, true);
+            }
+
+            // Cytokine Twins Electric Tether + Bosses!
+            if (_sim.TwinBoss != null)
+            {
+                Vector2 pA = ToScreen(_sim.Boss.Position);
+                Vector2 pB = ToScreen(_sim.TwinBoss.Position);
+                DrawLine(pA, pB, new Color(0.75f, 0.35f, 1.0f, 0.38f), MathF.Max(6f, unit * 1.5f), true);
+                DrawLine(pA, pB, new Color(0.92f, 0.82f, 1.0f, 0.90f), 2.2f, true);
+                DrawBoss(_sim.TwinBoss, pB, ToScreen(_sim.Player.VisualPos), unit);
+            }
+            DrawBoss(_sim.Boss, ToScreen(_sim.Boss.Position), ToScreen(_sim.Player.VisualPos), unit);
+
+            // Mirror Nanobot Spectral Twin (Mythic Core!)
+            if (_sim.HasMythic(MythicCoreId.MirrorNanobot))
+            {
+                Vector2 mPos = ToScreen(_sim.MirrorNanobotPos);
+                float mr = unit * 1.55f;
+                DrawCircle(mPos, mr * 1.45f, new Color(0.42f, 0.96f, 1.0f, 0.25f));
+                DrawDiamond(mPos, mr, _timeSec * 4.5f, new Color(0.55f, 0.98f, 1.0f, 0.88f));
+            }
 
             // Serrated Electric Perimeter Wall Phage Crawlers
             foreach (var p in _sim.Phages)
@@ -724,7 +891,7 @@ namespace ImmuneVector.Rendering
             if (_sim == null) return;
             float r = v.Radius * unit;
             float wob = 1f + 0.08f * MathF.Sin(v.WobblePhase);
-            bool frozen = _sim.IsCryoFrozen;
+            bool frozen = _sim.IsCryoFrozen || v.ChilledTimer > 0f;
 
             switch (v.Kind)
             {
@@ -916,58 +1083,118 @@ namespace ImmuneVector.Rendering
             }
         }
 
-        private void DrawBoss(Vector2 pos, Vector2 playerScreenPos, float unit)
+        private void DrawBoss(BossEntity boss, Vector2 pos, Vector2 playerScreenPos, float unit)
         {
             if (_sim == null) return;
-            var boss = _sim.Boss;
             float r = boss.Radius * unit;
             float squish = boss.SquishTimer > 0f ? MathF.Sin(boss.SquishTimer * 28f) * 0.16f : 0f;
-            float pulse = 1f + 0.06f * MathF.Sin(boss.PulsePhase) + squish;
+            float windup = boss.WindupProgress;
 
-            if (boss.LungeTelegraphTimer > 0f)
+            // 3-Stage Boss Wind-Up Tells (Wyrm-Morph style: coil pullback -> converging runes -> snap lunge!)
+            Vector2 drawPos = pos;
+            float scaleMod = 1.0f;
+            if (windup > 0f)
             {
-                Vector2 aimEnd = pos + new Vector2(boss.LungeDir.X, boss.LungeDir.Y) * (unit * 24f);
-                DrawLine(pos, aimEnd, new Color(1.0f, 0.18f, 0.36f, 0.85f), 3.0f, true);
-                DrawArc(pos, r * 1.65f, 0f, Mathf.Tau, 36, new Color(1.0f, 0.34f, 0.52f, 0.92f), 3.0f, true);
+                Vector2 lungeVec = new Vector2(boss.LungeDir.X, boss.LungeDir.Y);
+                if (windup < 0.45f)
+                {
+                    // Stage 1: Pullback coil compression opposite lunge direction
+                    float t1 = windup / 0.45f;
+                    drawPos -= lungeVec * (unit * 2.6f * t1);
+                    scaleMod = 1.0f - 0.14f * t1;
+                }
+                else
+                {
+                    // Stage 2: Converging crimson-gold lock-on rune rings & laser sightline!
+                    float t2 = (windup - 0.45f) / 0.55f;
+                    drawPos -= lungeVec * (unit * 2.6f * (1f - t2 * 0.4f));
+                    scaleMod = 0.86f + 0.26f * t2;
+                    float ringR = r * (2.6f - 1.35f * t2);
+                    DrawArc(drawPos, ringR, 0f, Mathf.Tau, 36, new Color(1.0f, 0.86f, 0.34f, 0.95f), 2.8f, true);
+                    DrawArc(drawPos, ringR * 0.72f, _timeSec * 8f, _timeSec * 8f + Mathf.Pi * 1.4f, 28, new Color(1.0f, 0.20f, 0.38f, 0.96f), 2.6f, true);
+                }
+                Vector2 aimEnd = drawPos + lungeVec * (unit * (18f + windup * 14f));
+                DrawLine(drawPos, aimEnd, new Color(1.0f, 0.22f, 0.38f, 0.45f + windup * 0.52f), 2.4f + windup * 2.2f, true);
             }
 
-            Color coreCol = _sim.IsCryoFrozen
+            float pulse = (1f + 0.06f * MathF.Sin(boss.PulsePhase) + squish) * scaleMod;
+
+            Color coreCol = _sim.IsCryoFrozen || boss.ChilledTimer > 0f
                 ? new Color(0.45f, 0.92f, 1.0f)
                 : boss.StunTimer > 0f
                     ? new Color(1.0f, 0.86f, 0.34f)
-                    : _sim.IsBossEnraged
-                        ? new Color(1.0f, 0.10f, 0.24f)
-                        : new Color(1.0f, 0.18f, 0.50f);
+                    : boss.IsTwin
+                        ? new Color(0.46f, 0.38f, 1.0f)
+                        : boss.Kind switch
+                        {
+                            OrganBossKind.VascularLeech => new Color(0.95f, 0.14f, 0.32f),
+                            OrganBossKind.AlveolarSpore => new Color(0.32f, 0.96f, 0.54f),
+                            OrganBossKind.MyelinWeaver => new Color(0.28f, 0.76f, 1.0f),
+                            OrganBossKind.CytokineTwins => new Color(0.96f, 0.26f, 0.86f),
+                            OrganBossKind.PrionCrystal => new Color(1.0f, 0.74f, 0.20f),
+                            _ => _sim.IsBossEnraged ? new Color(1.0f, 0.10f, 0.24f) : new Color(1.0f, 0.18f, 0.50f)
+                        };
 
-            // Deep bioluminescent dark-field aura
-            DrawCircle(pos, r * 1.72f * pulse, new Color(coreCol.R, coreCol.G, coreCol.B, 0.16f));
-            DrawCircle(pos, r * 1.24f * pulse, new Color(coreCol.R, coreCol.G, coreCol.B, 0.28f));
-
-            // 8 Articulated multi-joint waving tentacles with glowing tips!
-            int tentacles = _sim.IsBossEnraged ? 10 : 8;
-            for (int i = 0; i < tentacles; i++)
+            if (boss.PhaseBlinkFlash > 0.05f)
             {
-                float baseAng = boss.PulsePhase * 0.28f + i * (Mathf.Tau / tentacles);
-                float sway1 = MathF.Sin(boss.PulsePhase * 1.4f + i * 1.1f) * 0.24f;
-                float sway2 = MathF.Cos(boss.PulsePhase * 1.9f + i * 1.6f) * 0.34f;
-                Vector2 p0 = pos + new Vector2(MathF.Cos(baseAng), MathF.Sin(baseAng)) * (r * 0.72f);
-                Vector2 p1 = pos + new Vector2(MathF.Cos(baseAng + sway1), MathF.Sin(baseAng + sway1)) * (r * 1.22f * pulse);
-                Vector2 p2 = pos + new Vector2(MathF.Cos(baseAng + sway1 + sway2), MathF.Sin(baseAng + sway1 + sway2)) * (r * 1.64f * pulse);
-
-                DrawLine(p0, p1, coreCol, MathF.Max(3.2f, unit * 0.62f), true);
-                DrawLine(p1, p2, new Color(1.0f, 0.56f, 0.78f), MathF.Max(2.0f, unit * 0.38f), true);
-                DrawCircle(p2, MathF.Max(2.8f, unit * 0.52f), new Color(1.0f, 0.92f, 0.96f));
+                DrawArc(drawPos, r * (1.4f + boss.PhaseBlinkFlash * 1.8f), 0f, Mathf.Tau, 32, new Color(1.0f, 0.92f, 0.48f, boss.PhaseBlinkFlash), 3.4f, true);
             }
 
-            // Translucent layered capsid body + counter-rotating inner rings
-            DrawCircle(pos, r * 0.95f * pulse, new Color(coreCol.R * 0.42f, coreCol.G * 0.12f, coreCol.B * 0.52f, 0.95f));
-            DrawArc(pos, r * 0.95f * pulse, 0f, Mathf.Tau, 40, new Color(1.0f, 0.74f, 0.88f, 0.96f), 2.8f, true);
-            DrawArc(pos, r * 0.66f, -boss.PulsePhase * 0.8f, -boss.PulsePhase * 0.8f + Mathf.Pi * 1.4f, 28, new Color(1.0f, 0.86f, 0.42f, 0.88f), 2.4f, true);
+            // Deep bioluminescent dark-field aura
+            DrawCircle(drawPos, r * 1.72f * pulse, new Color(coreCol.R, coreCol.G, coreCol.B, 0.16f));
+            DrawCircle(drawPos, r * 1.24f * pulse, new Color(coreCol.R, coreCol.G, coreCol.B, 0.28f));
+
+            if (boss.Kind == OrganBossKind.PrionCrystal)
+            {
+                // Rotating faceted crystalline prion prism!
+                DrawHex(drawPos, r * 1.22f * pulse, boss.PulsePhase * 0.55f, new Color(coreCol.R * 0.45f, coreCol.G * 0.32f, coreCol.B * 0.10f, 0.94f), new Color(1.0f, 0.94f, 0.60f));
+                DrawDiamond(drawPos, r * 0.88f * pulse, -boss.PulsePhase * 0.85f, coreCol);
+            }
+            else
+            {
+                // Articulated multi-joint waving tentacles / spines!
+                int tentacles = _sim.IsBossEnraged ? 10 : 8;
+                for (int i = 0; i < tentacles; i++)
+                {
+                    float baseAng = boss.PulsePhase * 0.28f + i * (Mathf.Tau / tentacles);
+                    float sway1 = MathF.Sin(boss.PulsePhase * 1.4f + i * 1.1f) * 0.24f;
+                    float sway2 = MathF.Cos(boss.PulsePhase * 1.9f + i * 1.6f) * 0.34f;
+                    Vector2 p0 = drawPos + new Vector2(MathF.Cos(baseAng), MathF.Sin(baseAng)) * (r * 0.72f);
+                    Vector2 p1 = drawPos + new Vector2(MathF.Cos(baseAng + sway1), MathF.Sin(baseAng + sway1)) * (r * 1.22f * pulse);
+                    Vector2 p2 = drawPos + new Vector2(MathF.Cos(baseAng + sway1 + sway2), MathF.Sin(baseAng + sway1 + sway2)) * (r * 1.64f * pulse);
+
+                    DrawLine(p0, p1, coreCol, MathF.Max(3.2f, unit * 0.62f), true);
+                    DrawLine(p1, p2, new Color(MathF.Min(1f, coreCol.R + 0.35f), MathF.Min(1f, coreCol.G + 0.35f), MathF.Min(1f, coreCol.B + 0.35f)), MathF.Max(2.0f, unit * 0.38f), true);
+                    DrawCircle(p2, MathF.Max(2.8f, unit * 0.52f), new Color(1.0f, 0.94f, 0.96f));
+                }
+
+                // Translucent layered capsid body + counter-rotating inner rings
+                DrawCircle(drawPos, r * 0.95f * pulse, new Color(coreCol.R * 0.42f, coreCol.G * 0.14f, coreCol.B * 0.52f, 0.95f));
+                DrawArc(drawPos, r * 0.95f * pulse, 0f, Mathf.Tau, 40, new Color(1.0f, 0.78f, 0.90f, 0.96f), 2.8f, true);
+                DrawArc(drawPos, r * 0.66f, -boss.PulsePhase * 0.8f, -boss.PulsePhase * 0.8f + Mathf.Pi * 1.4f, 28, new Color(1.0f, 0.86f, 0.42f, 0.88f), 2.4f, true);
+            }
+
+            // Wounded Glowing Heat-Crack Fissures (from Wyrm-Morph living_sprite!)
+            float wound = boss.WoundRatio;
+            if (wound > 0.25f)
+            {
+                int cracks = wound > 0.6f ? 5 : 3;
+                float cpulse = 0.72f + 0.28f * MathF.Sin(_timeSec * 12f);
+                Color crackCol = new Color(1.0f, 0.92f, 0.48f, wound * cpulse);
+                for (int c = 0; c < cracks; c++)
+                {
+                    float ca = c * (Mathf.Tau / cracks) + 0.4f;
+                    Vector2 cMid = drawPos + new Vector2(MathF.Cos(ca + 0.18f), MathF.Sin(ca + 0.18f)) * (r * 0.44f);
+                    Vector2 cEnd = drawPos + new Vector2(MathF.Cos(ca), MathF.Sin(ca)) * (r * 0.88f);
+                    DrawLine(drawPos, cMid, crackCol, 2.2f, true);
+                    DrawLine(cMid, cEnd, crackCol, 1.8f, true);
+                }
+            }
 
             // Player-tracking predatory glowing eye/nucleus!
-            Vector2 look = (playerScreenPos - pos).Normalized() * (r * 0.22f);
-            DrawCircle(pos + look, r * 0.36f, new Color(1.0f, 0.90f, 0.95f, 0.95f));
-            DrawCircle(pos + look * 1.35f, r * 0.17f, new Color(0.18f, 0.02f, 0.12f, 0.98f));
+            Vector2 look = (playerScreenPos - drawPos).Normalized() * (r * 0.22f);
+            DrawCircle(drawPos + look, r * 0.36f, new Color(1.0f, 0.90f, 0.95f, 0.95f));
+            DrawCircle(drawPos + look * 1.35f, r * 0.17f, new Color(0.18f, 0.02f, 0.12f, 0.98f));
         }
 
         private void DrawWallPhage(Vector2 pos, float unit)
@@ -1092,7 +1319,15 @@ namespace ImmuneVector.Rendering
 
         private void SpawnBurst(Vector2 center, int count, Color color)
         {
-            for (int i = 0; i < count; i++)
+            float scale = _quality switch
+            {
+                GraphicsQuality.Low => 0.45f,
+                GraphicsQuality.Medium => 0.75f,
+                GraphicsQuality.Ultra => 1.30f,
+                _ => 1.0f
+            };
+            int n = Math.Max(3, (int)(count * scale));
+            for (int i = 0; i < n; i++)
             {
                 float ang = (float)(_rng.NextDouble() * Math.PI * 2.0);
                 float spd = 8f + (float)_rng.NextDouble() * 28f;

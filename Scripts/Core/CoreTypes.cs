@@ -52,7 +52,8 @@ namespace ImmuneVector.Core
         Playing = 1,
         Paused = 2,
         StageClear = 3,
-        GameOver = 4
+        GameOver = 4,
+        MutationDraft = 5
     }
 
     public sealed class KillInfo
@@ -150,6 +151,7 @@ namespace ImmuneVector.Core
         public bool IsCauterized;
         public Vec2 CenterOfMass;
         public int ExcisedViruses;
+        public string BioReactionName { get; set; } = string.Empty;
         public List<BioNodeType> CollectedNodes { get; } = new List<BioNodeType>();
         public List<GridPoint> ClaimedCells { get; } = new List<GridPoint>();
     }

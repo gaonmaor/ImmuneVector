@@ -4,6 +4,7 @@ using Godot;
 using ImmuneVector.Audio;
 using ImmuneVector.Core;
 using ImmuneVector.InputSystem;
+using ImmuneVector.Persistence;
 using ImmuneVector.Rendering;
 using ImmuneVector.UI;
 
@@ -19,21 +20,25 @@ namespace ImmuneVector
     public enum ModalSubPage
     {
         Main,
+        BioLab,
         Settings,
         FieldGuide
     }
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.4.0";
+        public const string GameVersion = "v0.5.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
+        private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
 
         private GameSimulation _sim = null!;
+        private BioProfileStore _profile = null!;
         private TriInputRouter _input = null!;
         private BoardRenderer _renderer = null!;
         private BioAudioEngine _audio = null!;
         private StudioSplashOverlay _splash = null!;
+        private Shader? _prismFoilShader;
 
         private CanvasLayer _uiLayer = null!;
         private Control _rootUi = null!;
@@ -68,66 +73,111 @@ namespace ImmuneVector
         private Label _modalBody = null!;
 
         private VBoxContainer _pageMain = null!;
+        private Button _btnContinue = null!;
         private Button _btnPrimary = null!;
+        private Button _btnDaily = null!;
         private Button _btnSecondary = null!;
         private HBoxContainer _subButtonsRow = null!;
+        private Button _btnOpenLab = null!;
         private Button _btnOpenSettings = null!;
         private Button _btnOpenGuide = null!;
         private Button _btnReplayIntro = null!;
 
+        // Bio-Lab Hangar Page
+        private VBoxContainer _pageLab = null!;
+        private Label _lblLabHeader = null!;
+        private Label _lblLabDetail = null!;
+        private readonly Button[] _btnChassis = new Button[RoguelikeCatalog.ChassisCount];
+        private readonly Button[] _btnUpgrades = new Button[4];
+        private readonly Button[] _btnPacts = new Button[4];
+        private Button _btnLabBack = null!;
+
+        // Settings Page
         private VBoxContainer _pageSettings = null!;
         private Button _btnMusic = null!;
         private Button _btnSfx = null!;
+        private Button _btnQuality = null!;
         private Button _btnDiveMode = null!;
         private Button _btnTouchMode = null!;
         private Button _btnFullscreenSetting = null!;
         private Button _btnHaptics = null!;
         private Button _btnSettingsBack = null!;
 
+        // Field Guide Page
         private VBoxContainer _pageGuide = null!;
         private Button _btnGuideBack = null!;
         private Label _modalFooter = null!;
+
+        // Between-Stage Holographic Mutation Draft Overlay
+        private ColorRect _draftBackdrop = null!;
+        private PanelContainer _draftPanel = null!;
+        private Label _draftSubtitle = null!;
+        private HBoxContainer _draftCardsRow = null!;
+        private readonly PanelContainer[] _draftCards = new PanelContainer[3];
+        private readonly ColorRect[] _draftFoils = new ColorRect[3];
+        private readonly ShaderMaterial?[] _draftFoilMats = new ShaderMaterial?[3];
+        private readonly Label[] _draftTags = new Label[3];
+        private readonly Label[] _draftTitles = new Label[3];
+        private readonly Label[] _draftDescs = new Label[3];
+        private readonly Label[] _draftSpliceBadges = new Label[3];
+        private readonly Button[] _draftPickBtns = new Button[3];
+
+        // Achievement Toast Banner
+        private PanelContainer _toastPanel = null!;
+        private Label _toastTitle = null!;
+        private Label _toastSub = null!;
+        private float _toastTimer;
+        private readonly Queue<string> _toastQueue = new Queue<string>();
 
         private TouchDeckVisibilityMode _touchVisibility = TouchDeckVisibilityMode.Auto;
         private SimPhase _lastDisplayedPhase = (SimPhase)255;
         private ModalSubPage _modalPage = ModalSubPage.Main;
         private float _hitstopTimer;
         private float _stageClearDelayTimer;
+        private float _foilTime;
+        private int _bankedEnzymesThisRun;
 
         private readonly Queue<(string Mode, string Path)> _captureQueue = new Queue<(string, string)>();
         private int _captureWaitFrames;
         private string _activeCapturePath = string.Empty;
 
-        private static readonly string[] SectorNames =
-        {
-            "I · VASCULAR",
-            "II · PULMONARY",
-            "III · NEURAL",
-            "IV · LYMPHATIC",
-            "V · MARROW",
-            "VI · CARDIAC"
-        };
-
         public override void _Ready()
         {
+            // Disable unused Godot physics servers (all collisions use deterministic swept C# core!)
+            PhysicsServer2D.SetActive(false);
+            PhysicsServer3D.SetActive(false);
+
             if (IsWeb)
             {
-                // Unlock native browser requestAnimationFrame pacing (smooth 60/120Hz with zero stutter)
                 Engine.MaxFps = 0;
             }
+
             _fontBold = GD.Load<Font>("res://Assets/Fonts/Rajdhani-Bold.ttf") ?? ThemeDB.FallbackFont;
             _fontSemi = GD.Load<Font>("res://Assets/Fonts/Rajdhani-SemiBold.ttf") ?? ThemeDB.FallbackFont;
             _studioIconTex = GD.Load<Texture2D>("res://Assets/Sprites/ui/wonky_wolf_logo.png");
+            _prismFoilShader = GD.Load<Shader>("res://Shaders/prism_foil.gdshader");
+
+            _profile = new BioProfileStore();
+            _profile.Load();
 
             _sim = new GameSimulation();
-            _input = new TriInputRouter();
+            _sim.Config.DiveMode = (DiveMode)_profile.Data.DiveMode;
+            _touchVisibility = (TouchDeckVisibilityMode)_profile.Data.TouchVisibility;
+
+            _input = new TriInputRouter
+            {
+                HapticsEnabled = _profile.Data.HapticsEnabled
+            };
 
             _audio = new BioAudioEngine();
             AddChild(_audio);
+            _audio.MusicMuted = _profile.Data.MusicMuted;
+            _audio.SfxMuted = _profile.Data.SfxMuted;
 
             _renderer = new BoardRenderer();
             AddChild(_renderer);
             _renderer.Initialize(_sim);
+            _renderer.SetQuality(_profile.EffectiveQuality);
 
             BuildUi();
             GetViewport().SizeChanged += UpdateResponsiveLayout;
@@ -147,7 +197,7 @@ namespace ImmuneVector
                     _captureQueue.Enqueue(("title", $"{outDir}/01_title_menu.png"));
                     _captureQueue.Enqueue(("gameplay", $"{outDir}/02_action_viruses.png"));
                     _captureQueue.Enqueue(("cauterize", $"{outDir}/03_cauterize_cut.png"));
-                    _captureQueue.Enqueue(("splash", $"{outDir}/04_studio_splash.png"));
+                    _captureQueue.Enqueue(("draft", $"{outDir}/04_mutation_draft.png"));
                 }
                 else if (args[i] == "--capture-preview" && i + 1 < args.Length)
                 {
@@ -158,6 +208,7 @@ namespace ImmuneVector
             }
 
             SyncModalForPhase(_sim.Phase);
+            ApplyPowerProfile();
 
 #if DEBUG
             if (_captureQueue.Count > 0)
@@ -173,15 +224,63 @@ namespace ImmuneVector
             }
         }
 
+        public override void _Notification(int what)
+        {
+            if (what == NotificationApplicationFocusOut || what == NotificationApplicationPaused)
+            {
+                if (_sim != null && _sim.Phase == SimPhase.Playing)
+                {
+                    _sim.SetPaused(true);
+                    BankRunProgress(saveSession: true);
+                }
+                _audio?.SetSuspended(true);
+                if (IsMobile)
+                {
+                    DisplayServer.ScreenSetKeepOn(false);
+                    Engine.MaxFps = 15;
+                }
+            }
+            else if (what == NotificationApplicationFocusIn || what == NotificationApplicationResumed)
+            {
+                _audio?.SetSuspended(false);
+                ApplyPowerProfile();
+            }
+            else if (what == NotificationWMCloseRequest)
+            {
+                if (_sim != null && (_sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft))
+                    BankRunProgress(saveSession: true);
+            }
+        }
+
+        private void ApplyPowerProfile()
+        {
+            if (IsWeb) return;
+            if (!IsMobile) return;
+            bool playing = _sim != null && _sim.Phase == SimPhase.Playing && !_splash.IsPlaying;
+            DisplayServer.ScreenSetKeepOn(playing);
+            Engine.MaxFps = playing ? 60 : 30;
+        }
+
         public override void _Input(InputEvent @event)
         {
             if (_splash.IsPlaying) return;
+            if (_sim.Phase == SimPhase.MutationDraft && @event is InputEventKey key && key.Pressed && !key.Echo)
+            {
+                if (key.Keycode == Key.Key1) { ChooseDraftMutation(0); return; }
+                if (key.Keycode == Key.Key2) { ChooseDraftMutation(1); return; }
+                if (key.Keycode == Key.Key3) { ChooseDraftMutation(2); return; }
+            }
             _input.HandleInputEvent(@event);
         }
 
         public override void _Process(double delta)
         {
             float dt = (float)delta;
+            _foilTime += dt;
+            for (int i = 0; i < 3; i++)
+                _draftFoilMats[i]?.SetShaderParameter("u_time", _foilTime + i * 0.7f);
+
+            UpdateAchievementToast(dt);
 
 #if DEBUG
             if (_captureWaitFrames > 0)
@@ -206,7 +305,7 @@ namespace ImmuneVector
             // Drive adaptive synthwave music every frame!
             _audio.SetMusicState(
                 inGameplay: _sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused,
-                paused: _sim.Phase == SimPhase.Paused,
+                paused: _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft,
                 fever: _sim.IsFeverActive,
                 enraged: _sim.IsBossEnraged,
                 splashActive: _splash.IsPlaying);
@@ -229,6 +328,7 @@ namespace ImmuneVector
                 {
                     _modalPage = ModalSubPage.Main;
                     _sim.SetPaused(true);
+                    BankRunProgress(saveSession: true);
                 }
                 else if (_sim.Phase == SimPhase.Paused)
                 {
@@ -268,7 +368,7 @@ namespace ImmuneVector
                 else if (_input.ConsumeConfirmPressed() && _stageClearDelayTimer <= 0f && _modalPage == ModalSubPage.Main)
                 {
                     if (_sim.Phase == SimPhase.StageClear)
-                        AdvanceStage();
+                        OpenMutationDraft();
                 }
             }
 
@@ -316,14 +416,21 @@ namespace ImmuneVector
             {
                 if (_sim.Phase == SimPhase.StageClear)
                 {
-                    _stageClearDelayTimer = 0.72f;
+                    BankRunProgress(saveSession: true);
+                    _stageClearDelayTimer = 0.85f;
                     _lastDisplayedPhase = SimPhase.StageClear;
                 }
                 else
                 {
+                    if (_sim.Phase == SimPhase.GameOver)
+                    {
+                        BankRunProgress(saveSession: false);
+                        _profile.ClearSession();
+                    }
                     _modalPage = ModalSubPage.Main;
                     SyncModalForPhase(_sim.Phase);
                 }
+                ApplyPowerProfile();
             }
         }
 
@@ -367,6 +474,15 @@ namespace ImmuneVector
                 for (int s = 0; s < 62; s++)
                     _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true });
                 DispatchFrameEvents();
+                _captureWaitFrames = 4;
+            }
+            else if (mode == "draft")
+            {
+                _splash.Skip();
+                StartNewGame();
+                _sim.GrantMutationDirectly(MutationId.CryoWake);
+                _sim.BeginMutationDraft();
+                SyncModalForPhase(_sim.Phase);
                 _captureWaitFrames = 4;
             }
             else if (mode == "splash")
@@ -459,26 +575,138 @@ namespace ImmuneVector
                         _audio.Play("stage_clear", -3f);
                         _input.TriggerHaptic(0.8f, 110);
                         break;
+                    case "mutation_pick":
+                        _audio.Play("mutation_pick", -4f);
+                        _input.TriggerHaptic(0.45f, 55);
+                        break;
+                    case "apex_splice":
+                        _hitstopTimer = 0.06f;
+                        _audio.Play("apex_splice", -2f);
+                        _input.TriggerHaptic(0.85f, 100);
+                        UnlockAchievementWithToast(AchievementId.ApexSpliceAwakened);
+                        break;
+                    case "bio_reaction":
+                        _hitstopTimer = 0.05f;
+                        _audio.Play("bio_reaction", -3f);
+                        _input.TriggerHaptic(0.65f, 80);
+                        break;
+                    case "witch_time":
+                        _audio.Play("witch_time", -5f);
+                        _input.TriggerHaptic(0.28f, 30);
+                        break;
+                    case "mythic_core":
+                        _hitstopTimer = 0.065f;
+                        _audio.Play("mythic_core", -2f);
+                        _input.TriggerHaptic(0.9f, 110);
+                        break;
+                    case "twin_sever":
+                        _hitstopTimer = 0.07f;
+                        _audio.Play("twin_sever", -2f);
+                        _input.TriggerHaptic(0.9f, 110);
+                        break;
+                    case "achievement":
+                        UnlockAchievementWithToast((AchievementId)(int)ev.Value);
+                        break;
                 }
             }
+        }
+
+        private void UnlockAchievementWithToast(AchievementId id)
+        {
+            if (_profile.UnlockAchievement(id))
+            {
+                _toastQueue.Enqueue(RoguelikeCatalog.AchievementTitle(id));
+                _audio.Play("achievement_unlock", -4f);
+            }
+        }
+
+        private void UpdateAchievementToast(float dt)
+        {
+            if (_toastTimer > 0f)
+            {
+                _toastTimer -= dt;
+                if (_toastTimer <= 0f)
+                {
+                    _toastPanel.Visible = false;
+                }
+            }
+            if (_toastTimer <= 0f && _toastQueue.Count > 0)
+            {
+                string title = _toastQueue.Dequeue();
+                _toastTitle.Text = $"TROPHY: {title}";
+                _toastSub.Text = $"{_profile.UnlockedAchievementCount()}/{RoguelikeCatalog.AchievementCount} UNLOCKED";
+                _toastPanel.Visible = true;
+                _toastTimer = 3.2f;
+            }
+        }
+
+        private void BankRunProgress(bool saveSession)
+        {
+            int delta = Math.Max(0, _sim.Enzymes - _bankedEnzymesThisRun);
+            _bankedEnzymesThisRun = Math.Max(_bankedEnzymesThisRun, _sim.Enzymes);
+            _profile.RecordRunRewards(_sim.Score, delta, _sim.StageNumber, _sim.ActiveSetup.IsDailyOutbreak, _sim.ActiveSetup.DailySeed);
+            if (saveSession && _sim.Lives > 0 && _sim.Phase != SimPhase.Title && _sim.Phase != SimPhase.GameOver)
+                _profile.SaveSession(_sim.ExportSession());
         }
 
         private void StartNewGame()
         {
             _stageClearDelayTimer = 0f;
             _modalPage = ModalSubPage.Main;
-            _sim.StartNewRun();
+            _bankedEnzymesThisRun = 0;
+            _profile.ClearSession();
+            _sim.StartNewRun(_profile.BuildStandardRunSetup());
             _renderer.ApplySectorPalette(_sim.StageNumber);
             SyncModalForPhase(_sim.Phase);
+            ApplyPowerProfile();
         }
 
-        private void AdvanceStage()
+        private void StartDailyGame()
         {
             _stageClearDelayTimer = 0f;
             _modalPage = ModalSubPage.Main;
-            _sim.NextStage();
+            _bankedEnzymesThisRun = 0;
+            _profile.ClearSession();
+            _sim.StartNewRun(_profile.BuildDailyRunSetup());
             _renderer.ApplySectorPalette(_sim.StageNumber);
             SyncModalForPhase(_sim.Phase);
+            ApplyPowerProfile();
+        }
+
+        private void ContinueSavedGame()
+        {
+            if (_profile.SavedSession == null)
+            {
+                StartNewGame();
+                return;
+            }
+            _stageClearDelayTimer = 0f;
+            _modalPage = ModalSubPage.Main;
+            _sim.RestoreSession(_profile.SavedSession);
+            _bankedEnzymesThisRun = _sim.Enzymes;
+            _renderer.ApplySectorPalette(_sim.StageNumber);
+            SyncModalForPhase(_sim.Phase);
+            ApplyPowerProfile();
+        }
+
+        private void OpenMutationDraft()
+        {
+            _stageClearDelayTimer = 0f;
+            _modalPage = ModalSubPage.Main;
+            _sim.BeginMutationDraft();
+            BankRunProgress(saveSession: true);
+            SyncModalForPhase(_sim.Phase);
+        }
+
+        private void ChooseDraftMutation(int idx)
+        {
+            if (_sim.Phase != SimPhase.MutationDraft) return;
+            _sim.PickMutation(idx);
+            DispatchFrameEvents();
+            _renderer.ApplySectorPalette(_sim.StageNumber);
+            BankRunProgress(saveSession: true);
+            SyncModalForPhase(_sim.Phase);
+            ApplyPowerProfile();
         }
 
         private void ToggleDiveMode()
@@ -486,6 +714,8 @@ namespace ImmuneVector
             _sim.Config.DiveMode = _sim.Config.DiveMode == DiveMode.ModernPushToDive
                 ? DiveMode.ClassicHoldToDive
                 : DiveMode.ModernPushToDive;
+            _profile.Data.DiveMode = (int)_sim.Config.DiveMode;
+            _profile.SaveProfile();
             RefreshSettingsButtonLabels();
         }
 
@@ -497,25 +727,42 @@ namespace ImmuneVector
                 TouchDeckVisibilityMode.AlwaysOn => TouchDeckVisibilityMode.Off,
                 _ => TouchDeckVisibilityMode.Auto
             };
+            _profile.Data.TouchVisibility = (int)_touchVisibility;
+            _profile.SaveProfile();
             RefreshSettingsButtonLabels();
             UpdateResponsiveLayout();
+        }
+
+        private void CycleQuality()
+        {
+            GraphicsQuality next = (GraphicsQuality)(((int)_profile.EffectiveQuality + 1) % 4);
+            _profile.EffectiveQuality = next;
+            _profile.SaveProfile();
+            _renderer.SetQuality(next);
+            RefreshSettingsButtonLabels();
         }
 
         private void ToggleMusic()
         {
             _audio.MusicMuted = !_audio.MusicMuted;
+            _profile.Data.MusicMuted = _audio.MusicMuted;
+            _profile.SaveProfile();
             RefreshSettingsButtonLabels();
         }
 
         private void ToggleSfx()
         {
             _audio.SfxMuted = !_audio.SfxMuted;
+            _profile.Data.SfxMuted = _audio.SfxMuted;
+            _profile.SaveProfile();
             RefreshSettingsButtonLabels();
         }
 
         private void ToggleHaptics()
         {
             _input.HapticsEnabled = !_input.HapticsEnabled;
+            _profile.Data.HapticsEnabled = _input.HapticsEnabled;
+            _profile.SaveProfile();
             RefreshSettingsButtonLabels();
         }
 
@@ -592,22 +839,37 @@ namespace ImmuneVector
 
             _modalBackdrop.Position = Vector2.Zero;
             _modalBackdrop.Size = vp;
+            _draftBackdrop.Position = Vector2.Zero;
+            _draftBackdrop.Size = vp;
             _splash.Position = Vector2.Zero;
             _splash.Size = vp;
 
-            float cardW = Math.Clamp(vp.X * (isPortrait ? 0.90f : 0.44f), 320f, 560f);
-            float cardH = _modalPage == ModalSubPage.Main && _sim.Phase == SimPhase.Title
-                ? Math.Clamp(vp.Y * 0.58f, 360f, 440f)
-                : Math.Clamp(vp.Y * 0.72f, 380f, 540f);
+            float cardW = _modalPage == ModalSubPage.BioLab || _modalPage == ModalSubPage.FieldGuide
+                ? Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.62f), 340f, 760f)
+                : Math.Clamp(vp.X * (isPortrait ? 0.90f : 0.46f), 330f, 590f);
+            float cardH = _modalPage == ModalSubPage.BioLab
+                ? Math.Clamp(vp.Y * 0.84f, 440f, 610f)
+                : _modalPage == ModalSubPage.Main && _sim.Phase == SimPhase.Title
+                    ? Math.Clamp(vp.Y * 0.72f, 420f, 540f)
+                    : Math.Clamp(vp.Y * 0.76f, 400f, 560f);
             _modalCard.Position = new Vector2((vp.X - cardW) * 0.5f, (vp.Y - cardH) * 0.5f);
             _modalCard.Size = new Vector2(cardW, cardH);
+
+            float draftW = Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.76f), 340f, 900f);
+            float draftH = Math.Clamp(vp.Y * (isPortrait ? 0.68f : 0.56f), 300f, 410f);
+            _draftPanel.CustomMinimumSize = new Vector2(draftW, draftH);
+            _draftPanel.Size = new Vector2(draftW, draftH);
+            _draftPanel.Position = new Vector2((vp.X - draftW) * 0.5f, (vp.Y - draftH) * 0.5f);
+
+            float toastW = Math.Clamp(vp.X * 0.28f, 240f, 340f);
+            _toastPanel.Position = new Vector2(vp.X - toastW - 14f, topBarHeight + 10f);
+            _toastPanel.Size = new Vector2(toastW, 56f);
         }
 
         private void UpdateHud()
         {
-            int sectorIdx = Math.Max(0, (_sim.StageNumber - 1) / 2) % SectorNames.Length;
-            int subStage = ((_sim.StageNumber - 1) % 2) + 1;
-            _lblSector.Text = $"{SectorNames[sectorIdx]} {subStage}/2";
+            string dailyTag = _sim.ActiveSetup.IsDailyOutbreak ? "[DAILY] " : string.Empty;
+            _lblSector.Text = $"{dailyTag}{RoguelikeCatalog.OrganSectorName(_sim.StageNumber)} (STG {_sim.StageNumber})";
 
             float cleared = _sim.Board.ClearedPercent;
             float caut = _sim.Board.CauterizedPercent;
@@ -634,19 +896,23 @@ namespace ImmuneVector
                     ? new Color(0.32f, 1.0f, 0.78f)
                     : new Color(0.60f, 0.68f, 0.75f));
 
-            var chips = new List<string>(5);
+            var chips = new List<string>(6);
             if (_sim.IsFeverActive) chips.Add($"FEVER x2 {_sim.FeverTimer:0.0}s");
+            if (_sim.IsWitchTimeActive) chips.Add($"WITCH-TIME {_sim.WitchTimeTimer:0.0}s");
             if (_sim.ComboChain >= 2) chips.Add($"x{_sim.ComboChain}");
             if (_sim.IsCryoFrozen) chips.Add($"CRYO {_sim.CryoStasisTimer:0.0}s");
             if (_sim.Player.AntibodyLaserTimer > 0f) chips.Add($"LASR {_sim.Player.AntibodyLaserTimer:0.0}s");
             if (_sim.Player.HyperScalpelTimer > 0f) chips.Add($"HYPR {_sim.Player.HyperScalpelTimer:0.0}s");
             if (_sim.Player.HasClotAegis) chips.Add("AEGIS");
+            if (_sim.ActiveSplices.Count > 0) chips.Add($"SPLICES:{_sim.ActiveSplices.Count}");
+            if (_sim.ActiveMythicCores.Count > 0) chips.Add($"MYTHIC:{_sim.ActiveMythicCores.Count}");
             if (_sim.IsBossEnraged) chips.Add("ENRAGED");
 
             _lblBuffs.Visible = chips.Count > 0;
             _lblBuffs.Text = string.Join("  |  ", chips);
             _lblBuffs.AddThemeColorOverride("font_color",
                 _sim.IsFeverActive ? new Color(1.0f, 0.92f, 0.32f)
+                : _sim.IsWitchTimeActive ? new Color(0.84f, 0.62f, 1.0f)
                 : _sim.IsBossEnraged ? new Color(1.0f, 0.42f, 0.52f)
                 : new Color(0.45f, 0.98f, 1.0f));
 
@@ -661,26 +927,47 @@ namespace ImmuneVector
         private void SyncModalForPhase(SimPhase phase)
         {
             _lastDisplayedPhase = phase;
-            bool showModal = phase != SimPhase.Playing && !_splash.IsPlaying;
+            bool isDraft = phase == SimPhase.MutationDraft && !_splash.IsPlaying;
+            bool showModal = phase != SimPhase.Playing && !isDraft && !_splash.IsPlaying;
+            _draftBackdrop.Visible = isDraft;
             _modalBackdrop.Visible = showModal;
             _btnPause.Visible = phase == SimPhase.Playing && !_splash.IsPlaying;
             _touchDeck.Visible = phase == SimPhase.Playing && !_splash.IsPlaying;
 
+            if (isDraft)
+            {
+                UpdateResponsiveLayout();
+                SyncDraftOverlay();
+                return;
+            }
+
             if (!showModal) return;
 
             RefreshSettingsButtonLabels();
+            RefreshLabUi();
             UpdateResponsiveLayout();
 
             _pageMain.Visible = _modalPage == ModalSubPage.Main;
+            _pageLab.Visible = _modalPage == ModalSubPage.BioLab;
             _pageSettings.Visible = _modalPage == ModalSubPage.Settings;
             _pageGuide.Visible = _modalPage == ModalSubPage.FieldGuide;
+
+            if (_modalPage == ModalSubPage.BioLab)
+            {
+                _modalInfoBox.Visible = false;
+                _modalTitle.Text = "NANOBOT BIO-LAB";
+                _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.88f, 0.38f));
+                _modalSubtitle.Text = "CHASSIS - UPGRADES - BIO-HAZARD PACTS";
+                _btnLabBack.CallDeferred(Control.MethodName.GrabFocus);
+                return;
+            }
 
             if (_modalPage == ModalSubPage.Settings)
             {
                 _modalInfoBox.Visible = false;
                 _modalTitle.Text = "SETTINGS";
                 _modalTitle.AddThemeColorOverride("font_color", new Color(0.45f, 0.98f, 1.0f));
-                _modalSubtitle.Text = "AUDIO · CONTROLS · TOUCH";
+                _modalSubtitle.Text = "AUDIO - GRAPHICS - CONTROLS - TOUCH";
                 _btnMusic.CallDeferred(Control.MethodName.GrabFocus);
                 return;
             }
@@ -690,25 +977,36 @@ namespace ImmuneVector
                 _modalInfoBox.Visible = false;
                 _modalTitle.Text = "FIELD GUIDE";
                 _modalTitle.AddThemeColorOverride("font_color", new Color(0.45f, 0.98f, 1.0f));
-                _modalSubtitle.Text = "VIRUSES · BIO-NODES";
+                _modalSubtitle.Text = "VIRUSES - 6 ORGAN BOSSES - BIO-REACTIONS";
                 _btnGuideBack.CallDeferred(Control.MethodName.GrabFocus);
                 return;
             }
 
             bool canOpenSubmenus = phase == SimPhase.Title || phase == SimPhase.Paused;
             _subButtonsRow.Visible = canOpenSubmenus;
+            _btnOpenLab.Visible = phase == SimPhase.Title;
             _btnReplayIntro.Visible = phase == SimPhase.Title;
+            _btnContinue.Visible = phase == SimPhase.Title && _profile.HasSavedSession;
+            _btnDaily.Visible = phase == SimPhase.Title;
 
             switch (phase)
             {
                 case SimPhase.Title:
+                {
                     _modalInfoBox.Visible = false;
                     _modalTitle.Text = "IMMUNE VECTOR";
                     _modalTitle.AddThemeColorOverride("font_color", new Color(0.42f, 0.98f, 1.0f));
-                    _modalSubtitle.Text = $"SLICE - CAUTERIZE - PURIFY  ({GameVersion})";
-                    _btnPrimary.Text = "PLAY";
+                    var ch = RoguelikeCatalog.GetChassis((NanobotChassisId)_profile.Data.SelectedChassis);
+                    float pactMult = RoguelikeCatalog.PactMultiplier((BioHazardPact)_profile.Data.ActivePactMask);
+                    _modalSubtitle.Text = $"{ch.Name}  |  ENZ {_profile.Data.BankedEnzymes}  |  BEST {_profile.Data.HighScore:N0}  ({GameVersion})";
+                    if (_profile.SavedSession != null)
+                        _btnContinue.Text = $"CONTINUE RUN (STAGE {_profile.SavedSession.StageNumber} | {_profile.SavedSession.Score:N0} PTS)";
+                    _btnPrimary.Text = pactMult > 1.01f ? $"PLAY ({pactMult:0.00}x PACT)" : "PLAY";
+                    var dailyPreview = RoguelikeCatalog.CreateDailyOutbreak(DateTime.UtcNow);
+                    _btnDaily.Text = $"DAILY OUTBREAK - {dailyPreview.DailyLabel}";
                     _btnSecondary.Visible = false;
                     break;
+                }
 
                 case SimPhase.Paused:
                     _modalInfoBox.Visible = false;
@@ -716,40 +1014,120 @@ namespace ImmuneVector
                     _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.88f, 0.42f));
                     _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0}%  |  {_sim.Score:N0} PTS";
                     _btnPrimary.Text = "RESUME";
-                    _btnSecondary.Text = "RESTART";
+                    _btnSecondary.Text = "ABANDON & RESTART";
                     _btnSecondary.Visible = true;
                     break;
 
                 case SimPhase.StageClear:
+                {
                     _modalInfoBox.Visible = true;
                     string rank = _sim.Board.ClearedPercent >= 90f ? "S-RANK PURIFIED!" : "SECTOR CLEAR!";
                     _modalTitle.Text = rank;
                     _modalTitle.AddThemeColorOverride("font_color", new Color(0.36f, 1.0f, 0.78f));
-                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0.0}% RECLAIMED";
-                    _modalBody.Text = $"SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   SEALED {_sim.Board.CauterizedPercent:0}%";
-                    _btnPrimary.Text = $"NEXT STAGE ({_sim.StageNumber + 1})";
+                    OrganBossKind nextBoss = RoguelikeCatalog.GetOrganBoss(_sim.StageNumber + 1);
+                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0.0}% RECLAIMED  |  NEXT: {RoguelikeCatalog.BossName(nextBoss)}";
+                    _modalBody.Text = $"SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   BANK {_profile.Data.BankedEnzymes}   |   MUTATIONS {_sim.ActiveMutations.Count}";
+                    _btnPrimary.Text = $"MUTATION LAB -> STAGE {_sim.StageNumber + 1}";
                     _btnSecondary.Text = "NEW RUN";
                     _btnSecondary.Visible = true;
                     break;
+                }
 
                 case SimPhase.GameOver:
                     _modalInfoBox.Visible = true;
                     _modalTitle.Text = "NANOBOT LOST";
                     _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.34f, 0.44f));
                     _modalSubtitle.Text = _sim.LastKillInfo != null ? _sim.LastKillInfo.CauseSummary : $"STAGE {_sim.StageNumber}";
-                    _modalBody.Text = $"SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   {_sim.Board.ClearedPercent:0}% CLEARED";
+                    _modalBody.Text = $"SCORE {_sim.Score:N0} (BEST {_profile.Data.HighScore:N0})   |   BANK {_profile.Data.BankedEnzymes} ENZ";
                     _btnPrimary.Text = "PLAY AGAIN";
-                    _btnSecondary.Visible = false;
+                    _btnSecondary.Text = "TITLE / BIO-LAB";
+                    _btnSecondary.Visible = true;
                     break;
             }
 
-            _btnPrimary.CallDeferred(Control.MethodName.GrabFocus);
+            (_btnContinue.Visible ? _btnContinue : _btnPrimary).CallDeferred(Control.MethodName.GrabFocus);
+        }
+
+        private void SyncDraftOverlay()
+        {
+            var opts = _sim.PendingDraftOptions;
+            _draftSubtitle.Text = $"STAGE {_sim.StageNumber} CLEAR  |  PICK 1 EVOLUTION (KEYS 1 / 2 / 3)  |  ACTIVE: {_sim.ActiveMutations.Count} MUT, {_sim.ActiveSplices.Count} SPLICE";
+
+            for (int i = 0; i < 3; i++)
+            {
+                bool hasOpt = i < opts.Count;
+                _draftCards[i].Visible = hasOpt;
+                if (!hasOpt) continue;
+                var o = opts[i];
+                _draftTags[i].Text = $"[{i + 1}]  {o.Tag}";
+                _draftTitles[i].Text = o.Title;
+                _draftDescs[i].Text = o.Desc;
+                bool isSplice = o.CompletesSplice.HasValue;
+                _draftSpliceBadges[i].Visible = isSplice;
+                _draftSpliceBadges[i].Text = isSplice ? o.SpliceHint : string.Empty;
+                _draftPickBtns[i].Text = isSplice ? "AWAKEN SPLICE" : "SELECT";
+                _draftCards[i].AddThemeStyleboxOverride("panel", CreateGlassPanel(
+                    isSplice ? new Color(0.11f, 0.08f, 0.03f, 0.96f) : new Color(0.03f, 0.075f, 0.145f, 0.96f),
+                    isSplice ? new Color(1.0f, 0.86f, 0.32f, 0.98f) : new Color(0.32f, 0.94f, 1.0f, 0.88f),
+                    radius: 14));
+                _draftFoilMats[i]?.SetShaderParameter("u_accent",
+                    isSplice ? new Color(1.0f, 0.88f, 0.34f, 1.0f) : new Color(0.34f, 0.96f, 1.0f, 1.0f));
+                _draftFoilMats[i]?.SetShaderParameter("u_intensity", isSplice ? 0.62f : 0.36f);
+            }
+            if (opts.Count > 0)
+                _draftPickBtns[0].CallDeferred(Control.MethodName.GrabFocus);
+        }
+
+        private void RefreshLabUi()
+        {
+            if (_lblLabHeader == null) return;
+            float pactMult = RoguelikeCatalog.PactMultiplier((BioHazardPact)_profile.Data.ActivePactMask);
+            _lblLabHeader.Text = $"BANKED ENZYMES: {_profile.Data.BankedEnzymes}   |   TROPHIES: {_profile.UnlockedAchievementCount()}/{RoguelikeCatalog.AchievementCount}   |   PACT MULT: {pactMult:0.00}x";
+
+            var selChassis = RoguelikeCatalog.GetChassis((NanobotChassisId)_profile.Data.SelectedChassis);
+            _lblLabDetail.Text = $"EQUIPPED: {selChassis.Name} - {selChassis.Tagline}";
+
+            for (int i = 0; i < RoguelikeCatalog.ChassisCount; i++)
+            {
+                var id = (NanobotChassisId)i;
+                var def = RoguelikeCatalog.GetChassis(id);
+                bool unlocked = _profile.IsChassisUnlocked(id);
+                bool selected = _profile.Data.SelectedChassis == i;
+                _btnChassis[i].Text = selected
+                    ? $"[ON] {def.Name}"
+                    : unlocked ? def.Name : $"{def.Name} ({def.UnlockCost})";
+            }
+
+            string[] upgNames = { "SPEED", "CLOT CD", "FEVER", "NODE LUCK" };
+            int[] upgLvs = { _profile.Data.UpgradeSpeedLv, _profile.Data.UpgradeClotLv, _profile.Data.UpgradeFeverLv, _profile.Data.UpgradeNodeLuckLv };
+            for (int i = 0; i < 4; i++)
+            {
+                int lv = upgLvs[i];
+                _btnUpgrades[i].Text = lv >= 4
+                    ? $"{upgNames[i]} MAX"
+                    : $"{upgNames[i]} Lv.{lv} ({BioProfileStore.UpgradeCost(lv)})";
+            }
+
+            BioHazardPact[] pacts = { BioHazardPact.HyperRegrowth, BioHazardPact.DoublePhages, BioHazardPact.EnragedStart, BioHazardPact.FragileFilament };
+            string[] pLabels = { "REGROWTH", "2x PHAGES", "ENRAGED", "FRAGILE" };
+            for (int i = 0; i < 4; i++)
+            {
+                bool on = (_profile.Data.ActivePactMask & (int)pacts[i]) != 0;
+                _btnPacts[i].Text = on ? $"[ON] {pLabels[i]} +25%" : $"{pLabels[i]} +25%";
+            }
         }
 
         private void RefreshSettingsButtonLabels()
         {
             _btnMusic.Text = _audio.MusicMuted ? "Music: OFF" : "Music: ON";
             _btnSfx.Text = _audio.SfxMuted ? "SFX: OFF" : "SFX: ON";
+            _btnQuality.Text = _profile.EffectiveQuality switch
+            {
+                GraphicsQuality.Low => "Graphics: LOW (Fastest)",
+                GraphicsQuality.Medium => "Graphics: MED (Balanced)",
+                GraphicsQuality.High => "Graphics: HIGH (HDR Bloom)",
+                _ => "Graphics: ULTRA (Max Bloom)"
+            };
             _btnDiveMode.Text = _sim.Config.DiveMode == DiveMode.ModernPushToDive
                 ? "Cut Mode: PUSH TO CUT"
                 : "Cut Mode: HOLD BUTTON";
@@ -791,7 +1169,7 @@ namespace ImmuneVector
             leftCol.AddThemeConstantOverride("separation", 3);
             var leftTop = new HBoxContainer();
             leftTop.AddThemeConstantOverride("separation", 12);
-            _lblSector = CreateHudLabel("I · VASCULAR 1/2", 14, new Color(1.0f, 0.88f, 0.44f), bold: true);
+            _lblSector = CreateHudLabel("I - CARDIAC (STG 1)", 14, new Color(1.0f, 0.88f, 0.44f), bold: true);
             _lblCleared = CreateHudLabel("0% / 80%", 15, new Color(0.45f, 0.96f, 1.0f), bold: true);
             leftTop.AddChild(_lblSector);
             leftTop.AddChild(_lblCleared);
@@ -846,6 +1224,8 @@ namespace ImmuneVector
             _rootUi.AddChild(_touchDeck);
 
             BuildBrandedModal();
+            BuildMutationDraftOverlay();
+            BuildAchievementToast();
 
             _splash = new StudioSplashOverlay();
             _splash.OnHowlCue += () => _audio.Play("wolf_howl", -3f);
@@ -912,38 +1292,63 @@ namespace ImmuneVector
 
             // Page 1: Main Actions
             _pageMain = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            _pageMain.AddThemeConstantOverride("separation", 10);
+            _pageMain.AddThemeConstantOverride("separation", 8);
             rootVBox.AddChild(_pageMain);
 
-            _btnPrimary = CreateGlassButton("▶   PLAY", 54, primary: true);
+            _btnContinue = CreateGlassButton("CONTINUE RUN", 44, primary: true);
+            _btnContinue.Visible = false;
+            _btnContinue.Pressed += ContinueSavedGame;
+            _pageMain.AddChild(_btnContinue);
+
+            _btnPrimary = CreateGlassButton("PLAY", 48, primary: true);
             _btnPrimary.Pressed += () =>
             {
                 if (_sim.Phase == SimPhase.Paused)
                     _sim.SetPaused(false);
                 else if (_sim.Phase == SimPhase.StageClear)
-                    AdvanceStage();
+                    OpenMutationDraft();
                 else
                     StartNewGame();
             };
             _pageMain.AddChild(_btnPrimary);
 
-            _btnSecondary = CreateGlassButton("↺   RESTART", 42);
-            _btnSecondary.Pressed += StartNewGame;
+            _btnDaily = CreateGlassButton("DAILY OUTBREAK (+30% ENZ)", 38);
+            _btnDaily.Pressed += StartDailyGame;
+            _pageMain.AddChild(_btnDaily);
+
+            _btnSecondary = CreateGlassButton("RESTART", 38);
+            _btnSecondary.Pressed += () =>
+            {
+                if (_sim.Phase == SimPhase.GameOver)
+                {
+                    _sim.SetupStage(1, resetRun: true);
+                    _modalPage = ModalSubPage.BioLab;
+                    SyncModalForPhase(SimPhase.Title);
+                }
+                else
+                {
+                    StartNewGame();
+                }
+            };
             _pageMain.AddChild(_btnSecondary);
 
             _subButtonsRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            _subButtonsRow.AddThemeConstantOverride("separation", 10);
-            _btnOpenSettings = CreateGlassButton("SETTINGS", 42);
+            _subButtonsRow.AddThemeConstantOverride("separation", 8);
+            _btnOpenLab = CreateGlassButton("BIO-LAB", 40);
+            _btnOpenLab.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _btnOpenLab.Pressed += () => { _modalPage = ModalSubPage.BioLab; SyncModalForPhase(_sim.Phase); };
+            _btnOpenSettings = CreateGlassButton("SETTINGS", 40);
             _btnOpenSettings.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnOpenSettings.Pressed += () => { _modalPage = ModalSubPage.Settings; SyncModalForPhase(_sim.Phase); };
-            _btnOpenGuide = CreateGlassButton("GUIDE", 42);
+            _btnOpenGuide = CreateGlassButton("GUIDE", 40);
             _btnOpenGuide.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnOpenGuide.Pressed += () => { _modalPage = ModalSubPage.FieldGuide; SyncModalForPhase(_sim.Phase); };
+            _subButtonsRow.AddChild(_btnOpenLab);
             _subButtonsRow.AddChild(_btnOpenSettings);
             _subButtonsRow.AddChild(_btnOpenGuide);
             _pageMain.AddChild(_subButtonsRow);
 
-            _btnReplayIntro = CreateGlassButton("REPLAY INTRO", 34);
+            _btnReplayIntro = CreateGlassButton("REPLAY INTRO", 32);
             _btnReplayIntro.Pressed += () =>
             {
                 _modalBackdrop.Visible = false;
@@ -951,41 +1356,126 @@ namespace ImmuneVector
             };
             _pageMain.AddChild(_btnReplayIntro);
 
-            // Page 2: Settings
+            // Page 2: Nanobot Bio-Lab Hangar
+            _pageLab = new VBoxContainer { Visible = false };
+            _pageLab.AddThemeConstantOverride("separation", 8);
+            rootVBox.AddChild(_pageLab);
+
+            _lblLabHeader = CreateHudLabel("BANKED ENZYMES: 0", 14, new Color(1.0f, 0.90f, 0.40f), bold: true);
+            _lblLabHeader.HorizontalAlignment = HorizontalAlignment.Center;
+            _pageLab.AddChild(_lblLabHeader);
+
+            _lblLabDetail = CreateHudLabel("EQUIPPED: VECTOR-01", 13, new Color(0.60f, 0.94f, 1.0f), bold: true);
+            _lblLabDetail.HorizontalAlignment = HorizontalAlignment.Center;
+            _pageLab.AddChild(_lblLabDetail);
+
+            _pageLab.AddChild(CreateHudLabel("NANOBOT CHASSIS (CLICK TO UNLOCK / EQUIP)", 12, new Color(0.45f, 0.98f, 1.0f), bold: true));
+            var chassisRow = new HBoxContainer();
+            chassisRow.AddThemeConstantOverride("separation", 6);
+            for (int i = 0; i < RoguelikeCatalog.ChassisCount; i++)
+            {
+                int captured = i;
+                var b = CreateGlassButton(string.Empty, 36);
+                b.CustomMinimumSize = new Vector2(80, 36);
+                b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                b.Pressed += () =>
+                {
+                    if (_profile.TryUnlockOrSelectChassis((NanobotChassisId)captured))
+                        _audio.Play("mutation_pick", -5f);
+                    else
+                        _audio.Play("shield_deflect", -8f, 0.75f);
+                    RefreshLabUi();
+                };
+                _btnChassis[i] = b;
+                chassisRow.AddChild(b);
+            }
+            _pageLab.AddChild(chassisRow);
+
+            _pageLab.AddChild(CreateHudLabel("PERMANENT LAB UPGRADES", 12, new Color(1.0f, 0.88f, 0.42f), bold: true));
+            var upgRow = new HBoxContainer();
+            upgRow.AddThemeConstantOverride("separation", 6);
+            for (int i = 0; i < 4; i++)
+            {
+                int captured = i;
+                var b = CreateGlassButton(string.Empty, 36);
+                b.CustomMinimumSize = new Vector2(80, 36);
+                b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                b.Pressed += () =>
+                {
+                    if (_profile.TryBuyUpgrade(captured))
+                        _audio.Play("bionode_pickup", -5f);
+                    else
+                        _audio.Play("shield_deflect", -8f, 0.75f);
+                    RefreshLabUi();
+                };
+                _btnUpgrades[i] = b;
+                upgRow.AddChild(b);
+            }
+            _pageLab.AddChild(upgRow);
+
+            _pageLab.AddChild(CreateHudLabel("BIO-HAZARD PACTS (HEAT MODIFIERS FOR BONUS REWARDS)", 12, new Color(1.0f, 0.42f, 0.54f), bold: true));
+            var pactRow = new HBoxContainer();
+            pactRow.AddThemeConstantOverride("separation", 6);
+            BioHazardPact[] pactFlags = { BioHazardPact.HyperRegrowth, BioHazardPact.DoublePhages, BioHazardPact.EnragedStart, BioHazardPact.FragileFilament };
+            for (int i = 0; i < 4; i++)
+            {
+                BioHazardPact pFlag = pactFlags[i];
+                var b = CreateGlassButton(string.Empty, 36);
+                b.CustomMinimumSize = new Vector2(80, 36);
+                b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                b.Pressed += () =>
+                {
+                    _profile.TogglePact(pFlag);
+                    _audio.Play("turn_snap", -9f);
+                    RefreshLabUi();
+                };
+                _btnPacts[i] = b;
+                pactRow.AddChild(b);
+            }
+            _pageLab.AddChild(pactRow);
+
+            _btnLabBack = CreateGlassButton("BACK", 42, primary: true);
+            _btnLabBack.Pressed += () => { _modalPage = ModalSubPage.Main; SyncModalForPhase(_sim.Phase); };
+            _pageLab.AddChild(_btnLabBack);
+
+            // Page 3: Settings
             _pageSettings = new VBoxContainer { Visible = false };
-            _pageSettings.AddThemeConstantOverride("separation", 8);
+            _pageSettings.AddThemeConstantOverride("separation", 7);
             rootVBox.AddChild(_pageSettings);
 
             var audioRow = new HBoxContainer();
             audioRow.AddThemeConstantOverride("separation", 8);
-            _btnMusic = CreateGlassButton(string.Empty, 40);
+            _btnMusic = CreateGlassButton(string.Empty, 38);
             _btnMusic.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnMusic.Pressed += ToggleMusic;
-            _btnSfx = CreateGlassButton(string.Empty, 40);
+            _btnSfx = CreateGlassButton(string.Empty, 38);
             _btnSfx.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnSfx.Pressed += ToggleSfx;
             audioRow.AddChild(_btnMusic);
             audioRow.AddChild(_btnSfx);
 
-            _btnDiveMode = CreateGlassButton(string.Empty, 40);
+            _btnQuality = CreateGlassButton(string.Empty, 38);
+            _btnQuality.Pressed += CycleQuality;
+            _btnDiveMode = CreateGlassButton(string.Empty, 38);
             _btnDiveMode.Pressed += ToggleDiveMode;
-            _btnTouchMode = CreateGlassButton(string.Empty, 40);
+            _btnTouchMode = CreateGlassButton(string.Empty, 38);
             _btnTouchMode.Pressed += CycleTouchDeckVisibility;
-            _btnFullscreenSetting = CreateGlassButton(string.Empty, 40);
+            _btnFullscreenSetting = CreateGlassButton(string.Empty, 38);
             _btnFullscreenSetting.Pressed += ToggleFullscreen;
-            _btnHaptics = CreateGlassButton(string.Empty, 40);
+            _btnHaptics = CreateGlassButton(string.Empty, 38);
             _btnHaptics.Pressed += ToggleHaptics;
-            _btnSettingsBack = CreateGlassButton("BACK", 44, primary: true);
+            _btnSettingsBack = CreateGlassButton("BACK", 42, primary: true);
             _btnSettingsBack.Pressed += () => { _modalPage = ModalSubPage.Main; SyncModalForPhase(_sim.Phase); };
 
             _pageSettings.AddChild(audioRow);
+            _pageSettings.AddChild(_btnQuality);
             _pageSettings.AddChild(_btnDiveMode);
             _pageSettings.AddChild(_btnTouchMode);
             _pageSettings.AddChild(_btnFullscreenSetting);
             _pageSettings.AddChild(_btnHaptics);
             _pageSettings.AddChild(_btnSettingsBack);
 
-            // Page 3: Compact Field Guide
+            // Page 4: Compact Field Guide
             _pageGuide = new VBoxContainer { Visible = false };
             _pageGuide.AddThemeConstantOverride("separation", 10);
             rootVBox.AddChild(_pageGuide);
@@ -998,39 +1488,178 @@ namespace ImmuneVector
             gMargin.AddThemeConstantOverride("margin_top", 10);
             gMargin.AddThemeConstantOverride("margin_bottom", 10);
             var gCols = new HBoxContainer();
-            gCols.AddThemeConstantOverride("separation", 16);
+            gCols.AddThemeConstantOverride("separation", 14);
 
             var colViruses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            colViruses.AddThemeConstantOverride("separation", 4);
-            colViruses.AddChild(CreateHudLabel("VIRUSES", 13, new Color(0.45f, 0.98f, 1.0f), bold: true));
+            colViruses.AddThemeConstantOverride("separation", 3);
+            colViruses.AddChild(CreateHudLabel("VIRUSES & REACTIONS", 13, new Color(0.45f, 0.98f, 1.0f), bold: true));
             AddCompactRow(colViruses, "* Flagella Mite - Fast swimmer", new Color(1.0f, 0.44f, 0.82f));
             AddCompactRow(colViruses, "* T4 Phage - Trail lunger", new Color(1.0f, 0.58f, 0.28f));
             AddCompactRow(colViruses, "* Corona - Spore spitter", new Color(0.58f, 1.0f, 0.36f));
             AddCompactRow(colViruses, "* Mitosis - Splits in 2", new Color(0.82f, 0.54f, 1.0f));
             AddCompactRow(colViruses, "* Necro Worm - Gnaws walls", new Color(1.0f, 0.36f, 0.46f));
+            AddCompactRow(colViruses, "TRAP 2+ SPECIES = BIO-REACTION!", new Color(1.0f, 0.90f, 0.38f));
+
+            var colBosses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            colBosses.AddThemeConstantOverride("separation", 3);
+            colBosses.AddChild(CreateHudLabel("6 ORGAN BOSSES", 13, new Color(1.0f, 0.52f, 0.64f), bold: true));
+            AddCompactRow(colBosses, "I. Cardiac Apex - Coiling lunger", new Color(1.0f, 0.45f, 0.62f));
+            AddCompactRow(colBosses, "II. Vascular Leech - Fast regrowth", new Color(1.0f, 0.36f, 0.46f));
+            AddCompactRow(colBosses, "III. Alveolar Spore - 8-way rings", new Color(0.42f, 1.0f, 0.64f));
+            AddCompactRow(colBosses, "IV. Myelin Weaver - Laser wires", new Color(0.42f, 0.84f, 1.0f));
+            AddCompactRow(colBosses, "V. Cytokine Twins - Slice to sever!", new Color(0.96f, 0.52f, 1.0f));
+            AddCompactRow(colBosses, "VI. Prion Crystal - Phase-blinks", new Color(1.0f, 0.82f, 0.36f));
 
             var colNodes = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            colNodes.AddThemeConstantOverride("separation", 4);
-            colNodes.AddChild(CreateHudLabel("BIO-NODES", 13, new Color(1.0f, 0.88f, 0.42f), bold: true));
+            colNodes.AddThemeConstantOverride("separation", 3);
+            colNodes.AddChild(CreateHudLabel("BIO-NODES & CORES", 13, new Color(1.0f, 0.88f, 0.42f), bold: true));
             AddCompactRow(colNodes, "[CRYO] Freeze all threats", new Color(0.38f, 0.94f, 1.0f));
             AddCompactRow(colNodes, "[LASR] Wall auto-laser", new Color(1.0f, 0.52f, 0.28f));
             AddCompactRow(colNodes, "[HYPR] Turbo + Auto-Seal", new Color(1.0f, 0.86f, 0.30f));
             AddCompactRow(colNodes, "[CLOT] 1-hit trail shield", new Color(0.36f, 1.0f, 0.72f));
             AddCompactRow(colNodes, "[BOMB / TURT] Purge / Turret", new Color(0.86f, 0.52f, 1.0f));
+            AddCompactRow(colNodes, "[MYTHIC] Rare passive bio-core!", new Color(1.0f, 0.94f, 0.48f));
 
             gCols.AddChild(colViruses);
+            gCols.AddChild(colBosses);
             gCols.AddChild(colNodes);
             gMargin.AddChild(gCols);
             guideBox.AddChild(gMargin);
             _pageGuide.AddChild(guideBox);
 
-            _btnGuideBack = CreateGlassButton("BACK", 44, primary: true);
+            _btnGuideBack = CreateGlassButton("BACK", 42, primary: true);
             _btnGuideBack.Pressed += () => { _modalPage = ModalSubPage.Main; SyncModalForPhase(_sim.Phase); };
             _pageGuide.AddChild(_btnGuideBack);
 
-            _modalFooter = CreateHudLabel(">=15% CUTS SEAL PERMANENTLY  |  3x COMBO = FEVER x2", 12, new Color(0.60f, 0.78f, 0.90f, 0.85f));
+            _modalFooter = CreateHudLabel(">=15% CUTS SEAL PERMANENTLY  |  PAIR MUTATIONS FOR APEX SPLICES", 12, new Color(0.60f, 0.78f, 0.90f, 0.85f));
             _modalFooter.HorizontalAlignment = HorizontalAlignment.Center;
             rootVBox.AddChild(_modalFooter);
+        }
+
+        private void BuildMutationDraftOverlay()
+        {
+            _draftBackdrop = new ColorRect { Color = new Color(0.01f, 0.02f, 0.05f, 0.78f), Visible = false };
+            _rootUi.AddChild(_draftBackdrop);
+
+            _draftPanel = new PanelContainer { ClipContents = true };
+            _draftPanel.AddThemeStyleboxOverride("panel", CreateGlassPanel(new Color(0.025f, 0.055f, 0.115f, 0.96f), new Color(0.38f, 0.94f, 1.0f, 0.88f), radius: 16));
+            _draftBackdrop.AddChild(_draftPanel);
+
+            var margin = new MarginContainer();
+            margin.AddThemeConstantOverride("margin_left", 22);
+            margin.AddThemeConstantOverride("margin_right", 22);
+            margin.AddThemeConstantOverride("margin_top", 18);
+            margin.AddThemeConstantOverride("margin_bottom", 18);
+            _draftPanel.AddChild(margin);
+
+            var vbox = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            vbox.AddThemeConstantOverride("separation", 12);
+            margin.AddChild(vbox);
+
+            var title = CreateHudLabel("MUTATION LAB - CHOOSE 1 EVOLUTION", 28, new Color(0.45f, 0.98f, 1.0f), bold: true);
+            title.HorizontalAlignment = HorizontalAlignment.Center;
+            vbox.AddChild(title);
+
+            _draftSubtitle = CreateHudLabel(string.Empty, 13, new Color(1.0f, 0.88f, 0.42f), bold: true);
+            _draftSubtitle.HorizontalAlignment = HorizontalAlignment.Center;
+            vbox.AddChild(_draftSubtitle);
+
+            _draftCardsRow = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 220) };
+            _draftCardsRow.AddThemeConstantOverride("separation", 14);
+            vbox.AddChild(_draftCardsRow);
+
+            for (int i = 0; i < 3; i++)
+            {
+                int captured = i;
+                var card = new PanelContainer
+                {
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                    SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+                    ClipContents = true
+                };
+                card.AddThemeStyleboxOverride("panel", CreateGlassPanel(new Color(0.03f, 0.075f, 0.145f, 0.96f), new Color(0.32f, 0.94f, 1.0f, 0.88f), radius: 14));
+
+                // Holographic Prism-Foil Shader Overlay (ported from Wyrm-Morph!)
+                var foil = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
+                if (_prismFoilShader != null)
+                {
+                    var mat = new ShaderMaterial { Shader = _prismFoilShader };
+                    mat.SetShaderParameter("u_intensity", 0.36f);
+                    foil.Material = mat;
+                    _draftFoilMats[i] = mat;
+                }
+                else
+                {
+                    foil.Color = new Color(0f, 0f, 0f, 0f);
+                }
+                card.AddChild(foil);
+                _draftFoils[i] = foil;
+
+                var cMargin = new MarginContainer();
+                cMargin.AddThemeConstantOverride("margin_left", 14);
+                cMargin.AddThemeConstantOverride("margin_right", 14);
+                cMargin.AddThemeConstantOverride("margin_top", 12);
+                cMargin.AddThemeConstantOverride("margin_bottom", 12);
+                card.AddChild(cMargin);
+
+                var cv = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+                cv.AddThemeConstantOverride("separation", 6);
+                cMargin.AddChild(cv);
+
+                var tag = CreateHudLabel("[1] TAG", 12, new Color(0.50f, 0.96f, 1.0f), bold: true);
+                tag.HorizontalAlignment = HorizontalAlignment.Center;
+                var cTitle = CreateHudLabel("MUTATION", 19, Colors.White, bold: true);
+                cTitle.HorizontalAlignment = HorizontalAlignment.Center;
+                cTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                var desc = CreateHudLabel("Effect", 14, new Color(0.86f, 0.94f, 1.0f));
+                desc.HorizontalAlignment = HorizontalAlignment.Center;
+                desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                desc.CustomMinimumSize = new Vector2(0, 52);
+
+                var splice = CreateHudLabel(string.Empty, 12, new Color(1.0f, 0.90f, 0.34f), bold: true);
+                splice.HorizontalAlignment = HorizontalAlignment.Center;
+                splice.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                splice.Visible = false;
+
+                var pickBtn = CreateGlassButton("SELECT", 38, primary: true);
+                pickBtn.Pressed += () => ChooseDraftMutation(captured);
+
+                cv.AddChild(tag);
+                cv.AddChild(cTitle);
+                cv.AddChild(desc);
+                cv.AddChild(splice);
+                cv.AddChild(pickBtn);
+
+                _draftCards[i] = card;
+                _draftTags[i] = tag;
+                _draftTitles[i] = cTitle;
+                _draftDescs[i] = desc;
+                _draftSpliceBadges[i] = splice;
+                _draftPickBtns[i] = pickBtn;
+                _draftCardsRow.AddChild(card);
+            }
+        }
+
+        private void BuildAchievementToast()
+        {
+            _toastPanel = new PanelContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+            _toastPanel.AddThemeStyleboxOverride("panel", CreateGlassPanel(new Color(0.11f, 0.085f, 0.025f, 0.96f), new Color(1.0f, 0.88f, 0.34f, 0.96f), radius: 10));
+            _rootUi.AddChild(_toastPanel);
+
+            var tm = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            tm.AddThemeConstantOverride("margin_left", 12);
+            tm.AddThemeConstantOverride("margin_right", 12);
+            tm.AddThemeConstantOverride("margin_top", 6);
+            tm.AddThemeConstantOverride("margin_bottom", 6);
+            _toastPanel.AddChild(tm);
+
+            var tv = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+            tv.AddThemeConstantOverride("separation", 1);
+            _toastTitle = CreateHudLabel("TROPHY UNLOCKED", 14, new Color(1.0f, 0.94f, 0.42f), bold: true);
+            _toastSub = CreateHudLabel("1/8 UNLOCKED", 11, new Color(0.84f, 0.92f, 1.0f));
+            tv.AddChild(_toastTitle);
+            tv.AddChild(_toastSub);
+            tm.AddChild(tv);
         }
 
         private void AddCompactRow(VBoxContainer parent, string text, Color color)
