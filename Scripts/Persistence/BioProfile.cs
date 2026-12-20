@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using Godot;
 using ImmuneVector.Core;
@@ -35,6 +36,7 @@ namespace ImmuneVector.Persistence
         public bool HapticsEnabled { get; set; } = true;
         public int DiveMode { get; set; }
         public int TouchVisibility { get; set; }
+        public string PilotName { get; set; } = "VECTOR";
     }
 
     /// <summary>
@@ -45,6 +47,7 @@ namespace ImmuneVector.Persistence
     {
         private const string ProfilePath = "user://bio_profile.json";
         private const string SessionPath = "user://active_session.json";
+        private const string LeaderboardPath = "user://leaderboard.json";
         private const int MaxFileBytes = 256 * 1024;
 
         private static readonly JsonSerializerOptions JsonOpts = new JsonSerializerOptions
@@ -55,6 +58,7 @@ namespace ImmuneVector.Persistence
 
         public BioProfileData Data { get; private set; } = new BioProfileData();
         public RunSessionSnapshot? SavedSession { get; private set; }
+        public LeaderboardTable Leaderboard { get; } = new LeaderboardTable();
 
         public bool HasSavedSession => SavedSession != null;
 
@@ -65,6 +69,32 @@ namespace ImmuneVector.Persistence
             SavedSession = LoadJson<RunSessionSnapshot>(SessionPath);
             if (SavedSession != null && (SavedSession.StageNumber < 1 || SavedSession.Lives < 1))
                 SavedSession = null;
+            var lbData = LoadJson<LeaderboardData>(LeaderboardPath);
+            Leaderboard.LoadFromData(lbData);
+            if (lbData == null)
+                SaveLeaderboard();
+        }
+
+        public void SaveLeaderboard()
+        {
+            SaveJsonAtomic(LeaderboardPath, Leaderboard.ExportData());
+        }
+
+        public int RecordLeaderboardRun(
+            string? pilotName,
+            int score,
+            int stage,
+            string sector,
+            string chassis,
+            int mutations,
+            bool isDaily)
+        {
+            string cleanName = LeaderboardTable.SanitizeName(string.IsNullOrWhiteSpace(pilotName) ? Data.PilotName : pilotName);
+            Data.PilotName = cleanName;
+            int rank = Leaderboard.Record(cleanName, score, stage, sector, chassis, mutations, isDaily);
+            SaveLeaderboard();
+            SaveProfile();
+            return rank;
         }
 
         public void SaveProfile()
@@ -230,6 +260,7 @@ namespace ImmuneVector.Persistence
             d.UnlockedAchievementMask &= 0xFF;
             d.DiveMode = Math.Clamp(d.DiveMode, 0, 1);
             d.TouchVisibility = Math.Clamp(d.TouchVisibility, 0, 2);
+            d.PilotName = LeaderboardTable.SanitizeName(d.PilotName);
         }
 
         private static T? LoadJson<T>(string resPath) where T : class
@@ -249,10 +280,38 @@ namespace ImmuneVector.Persistence
             }
         }
 
+        private static string WebStorageKey(string resPath) => resPath switch
+        {
+            ProfilePath => "profile",
+            SessionPath => "session",
+            LeaderboardPath => "leaderboard",
+            _ => resPath.Replace("user://", string.Empty).Replace(".json", string.Empty)
+        };
+
         private static string? ReadTextSafe(string resPath)
         {
             try
             {
+                if (OperatingSystem.IsBrowser() || OS.HasFeature("web"))
+                {
+                    string key = WebStorageKey(resPath);
+                    var v = JavaScriptBridge.Eval($"window.__ivStorageGet ? window.__ivStorageGet('{key}') : '';");
+                    if (v.VariantType == Variant.Type.String)
+                    {
+                        string b64 = v.AsString();
+                        if (!string.IsNullOrWhiteSpace(b64))
+                        {
+                            try
+                            {
+                                byte[] bytes = Convert.FromBase64String(b64);
+                                if (bytes.Length > 0 && bytes.Length <= MaxFileBytes)
+                                    return Encoding.UTF8.GetString(bytes);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+
                 if (!Godot.FileAccess.FileExists(resPath)) return null;
                 using var fa = Godot.FileAccess.Open(resPath, Godot.FileAccess.ModeFlags.Read);
                 if (fa == null || fa.GetLength() > MaxFileBytes) return null;
@@ -276,16 +335,33 @@ namespace ImmuneVector.Persistence
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                     string tmp = globalPath + ".tmp";
                     string bak = globalPath + ".bak";
-                    File.WriteAllText(tmp, json);
+                    byte[] utf8 = Encoding.UTF8.GetBytes(json);
+                    using (var fs = new FileStream(tmp, FileMode.Create, System.IO.FileAccess.Write, FileShare.None))
+                    {
+                        fs.Write(utf8, 0, utf8.Length);
+                        fs.Flush(flushToDisk: true);
+                    }
                     if (File.Exists(globalPath))
                         File.Copy(globalPath, bak, true);
                     File.Move(tmp, globalPath, true);
                     return;
                 }
 
-                // WebAssembly fallback via Godot FileAccess (IndexedDB-backed user://)
+                // WebAssembly: synchronous base64 localStorage commit (survives itch.io reloads!) + FileAccess mirror
+                if (OperatingSystem.IsBrowser() || OS.HasFeature("web"))
+                {
+                    try
+                    {
+                        string key = WebStorageKey(resPath);
+                        string b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+                        JavaScriptBridge.Eval($"window.__ivStorageSet && window.__ivStorageSet('{key}','{b64}');");
+                    }
+                    catch { }
+                }
+
                 using var fa = Godot.FileAccess.Open(resPath, Godot.FileAccess.ModeFlags.Write);
                 fa?.StoreString(json);
+                fa?.Flush();
             }
             catch
             {
@@ -297,11 +373,22 @@ namespace ImmuneVector.Persistence
         {
             try
             {
+                if (OperatingSystem.IsBrowser() || OS.HasFeature("web"))
+                {
+                    try
+                    {
+                        string key = WebStorageKey(resPath);
+                        JavaScriptBridge.Eval($"window.__ivStorageDel && window.__ivStorageDel('{key}');");
+                    }
+                    catch { }
+                }
+
                 string globalPath = ProjectSettings.GlobalizePath(resPath);
                 if (!OperatingSystem.IsBrowser() && !OS.HasFeature("web") && !string.IsNullOrEmpty(globalPath))
                 {
                     if (File.Exists(globalPath)) File.Delete(globalPath);
                     if (File.Exists(globalPath + ".bak")) File.Delete(globalPath + ".bak");
+                    if (File.Exists(globalPath + ".tmp")) File.Delete(globalPath + ".tmp");
                     return;
                 }
                 if (Godot.FileAccess.FileExists(resPath))

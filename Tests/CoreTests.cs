@@ -43,6 +43,9 @@ namespace ImmuneVector.Tests
             Run("Stage 7 Hepatic (BileTide) & Stage 8 Renal (OsmoticZones) bosses and hazards work", TestHepaticAndRenalSectorsAndBosses);
             Run("Progressive escalation Ladder & Cycle 2+ Mutators stay fair and bounded", TestProgressiveEscalationAndCycle2Mutators);
             Run("AegisReactor Mythic Core grants ClotAegis and allied BioTurret on stage start", TestAegisReactorMythicCore);
+            Run("Leaderboard ranking, sanitization, tie-breaks & Daily board work", TestLeaderboardRankingSanitizationAndDaily);
+            Run("Between-level checkpoint save & restore preserves draft, stage, HP & build", TestBetweenLevelCheckpointSaveAndRestore);
+            Run("Leaderboard JSON serialization round-trip clamps corrupt entries cleanly", TestLeaderboardSerializationRoundTrip);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -1049,6 +1052,104 @@ namespace ImmuneVector.Tests
             sim.SetupStage(2, resetRun: false);
             Assert(sim.Player.HasClotAegis, "AegisReactor must grant ClotAegis on stage start");
             Assert(sim.Turrets.Count >= 1, "AegisReactor must deploy an allied BioTurret on stage start");
+        }
+
+        private static void TestLeaderboardRankingSanitizationAndDaily()
+        {
+            var lb = new LeaderboardTable();
+            lb.LoadFromData(null);
+            Assert(lb.AllTime.Count == 5, $"Expected 5 seeded default entries, got {lb.AllTime.Count}");
+            Assert(LeaderboardTable.SanitizeName("  bad!! pilot_99 extra ") == "BAD PILOT_99", "SanitizeName must strip invalid chars, uppercase & trim to 12 chars");
+            Assert(LeaderboardTable.SanitizeName("   ") == "VECTOR", "SanitizeName must fall back to VECTOR");
+
+            int rankTop = lb.Record("ace*1", 99999, 8, "VIII - RENAL", "VOLT-NEEDLE", 7, isDaily: true, utcNow: new DateTime(2026, 12, 20));
+            Assert(rankTop == 0 && lb.AllTime[0].Name == "ACE1" && lb.AllTime[0].Score == 99999, "New top score must rank #1 in AllTime");
+            Assert(lb.Daily.Count == 1 && lb.Daily[0].Name == "ACE1", "Daily run must also appear in Daily leaderboard");
+
+            // Tie-break by higher Stage
+            lb.Record("TIE-LOW", 50000, 3, "III - PULMONARY", "VECTOR-01", 2, isDaily: false);
+            lb.Record("TIE-HIGH", 50000, 6, "VI - MARROW", "VECTOR-01", 4, isDaily: false);
+            int idxHigh = lb.AllTime.FindIndex(e => e.Name == "TIE-HIGH");
+            int idxLow = lb.AllTime.FindIndex(e => e.Name == "TIE-LOW");
+            Assert(idxHigh >= 0 && idxLow == idxHigh + 1, "Equal scores must tie-break by higher Stage");
+
+            // Cap to Top 10
+            for (int i = 0; i < 12; i++)
+                lb.Record($"BOT{i}", 1000 + i * 2500, 2, "II - VASCULAR", "VECTOR-01", 1, isDaily: false);
+            Assert(lb.AllTime.Count == LeaderboardTable.MaxEntries, $"AllTime must cap at {LeaderboardTable.MaxEntries}");
+            Assert(lb.QualifiesRank(0) == -1, "Zero score must never qualify for leaderboard");
+        }
+
+        private static void TestBetweenLevelCheckpointSaveAndRestore()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 }, seed: 505);
+            sim.StartNewRun();
+
+            // Simulate losing 2 HP (5 -> 3) and clearing Stage 1 into MutationDraft
+            sim.Boss.Position = new Vec2(25f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            for (int hit = 0; hit < 2; hit++)
+            {
+                sim.Viruses.Clear();
+                sim.Phages.Clear();
+                for (int i = 0; i < 90 && sim.Player.InvulnerableTimer > 0f; i++) sim.Update(0.03f, new InputSnapshot());
+                for (int i = 0; i < 6; i++) sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+                var killer = sim.SpawnVirus(VirusKind.SporeMite, sim.Player.VisualPos);
+                killer.Velocity = new Vec2(0f, 0f);
+                sim.Update(0.02f, new InputSnapshot());
+                for (int i = 0; i < 40 && sim.IsInHitFreeze; i++) sim.Update(0.04f, new InputSnapshot());
+            }
+            Assert(sim.Lives == 3, $"Expected 3 HP before checkpoint, got {sim.Lives}");
+
+            sim.BeginMutationDraft();
+            var draftSnap = sim.ExportSession();
+            Assert(draftSnap.PendingDraft, "Draft checkpoint must mark PendingDraft=true");
+            Assert(draftSnap.ClearedStages == 1 && !string.IsNullOrEmpty(draftSnap.SavedAtUtc), "Draft checkpoint must record ClearedStages=1 and SavedAtUtc");
+            Assert(draftSnap.Lives == 3 && draftSnap.RunMaxLives == 5, "Draft checkpoint must store exact 3/5 HP");
+
+            var restoredDraft = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 });
+            restoredDraft.RestoreSession(draftSnap);
+            Assert(restoredDraft.Phase == SimPhase.MutationDraft && restoredDraft.Lives == 3 && restoredDraft.RunMaxLives == 5,
+                "Restoring draft checkpoint must re-open MutationDraft with exact 3/5 HP");
+
+            // Pick a mutation -> enters Stage 2 Playing -> save start-of-stage checkpoint
+            restoredDraft.PickMutation(0);
+            Assert(restoredDraft.Phase == SimPhase.Playing && restoredDraft.StageNumber == 2 && restoredDraft.Lives == 3,
+                "Picking mutation must advance to Stage 2 Playing keeping 3 HP");
+
+            var stage2Snap = restoredDraft.ExportSession();
+            Assert(!stage2Snap.PendingDraft && stage2Snap.StageNumber == 2 && stage2Snap.ClearedStages == 1,
+                "Stage 2 start checkpoint must mark PendingDraft=false, StageNumber=2, ClearedStages=1");
+
+            var restoredStage2 = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 });
+            restoredStage2.RestoreSession(stage2Snap);
+            Assert(restoredStage2.Phase == SimPhase.Playing && restoredStage2.StageNumber == 2 && restoredStage2.Lives == 3,
+                "Restoring Stage 2 checkpoint must enter Stage 2 Playing with exact 3 HP");
+            Assert(restoredStage2.ActiveMutations.Count == restoredDraft.ActiveMutations.Count,
+                "Restoring Stage 2 checkpoint must preserve drafted mutations");
+        }
+
+        private static void TestLeaderboardSerializationRoundTrip()
+        {
+            var raw = new LeaderboardData
+            {
+                AllTime = new List<LeaderboardEntry>
+                {
+                    new LeaderboardEntry { Name = "  <bad>  ", Score = -50, Stage = 1 },
+                    new LeaderboardEntry { Name = "hero-1", Score = int.MaxValue, Stage = 1000, Chassis = "VOLT-NEEDLE", Mutations = 150 },
+                    new LeaderboardEntry { Name = "second", Score = 12345, Stage = 3, Chassis = "VECTOR-01", Mutations = 2 }
+                }
+            };
+            string json = System.Text.Json.JsonSerializer.Serialize(raw);
+            var parsed = System.Text.Json.JsonSerializer.Deserialize<LeaderboardData>(json);
+            var lb = new LeaderboardTable();
+            lb.LoadFromData(parsed);
+
+            Assert(lb.AllTime.Count == 2, $"Negative score entry must be dropped, got {lb.AllTime.Count}");
+            Assert(lb.AllTime[0].Name == "HERO-1" && lb.AllTime[0].Score == LeaderboardTable.MaxScoreValue && lb.AllTime[0].Stage == 999 && lb.AllTime[0].Mutations == 99,
+                "Corrupt/oversized leaderboard values must be safely clamped and sanitized");
+            Assert(lb.AllTime[1].Name == "SECOND" && lb.AllTime[1].Score == 12345,
+                "Valid leaderboard entries must round-trip intact");
         }
     }
 }

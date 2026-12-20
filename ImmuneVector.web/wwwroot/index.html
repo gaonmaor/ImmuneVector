@@ -360,6 +360,16 @@
             });
             window.addEventListener('focus', handleTabBack);
 
+            window.__ivStorageGet = function (k) {
+                try { return window.localStorage.getItem('iv_' + k) || ''; } catch (_) { return ''; }
+            };
+            window.__ivStorageSet = function (k, v) {
+                try { window.localStorage.setItem('iv_' + k, v); return true; } catch (_) { return false; }
+            };
+            window.__ivStorageDel = function (k) {
+                try { window.localStorage.removeItem('iv_' + k); } catch (_) { }
+            };
+
             window.__ivToggleFullscreen = function () {
                 try {
                     togglingFullscreen = true;

@@ -1,12 +1,15 @@
-# Immune Vector `v0.8.0` — *Bioluminescent Roguelike Microscopic Volfied*
+# Immune Vector `v0.9.0` — *Bioluminescent Roguelike Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
-Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slides, carving infected organs back to life while managing persistent run health, drafting from 18 Mutations & 7 Apex Splices, and facing 8 virus species, Elite variants, and multi-boss pathogen rosters.
+Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slides, carving infected organs back to life while managing persistent run health, drafting from 18 Mutations & 7 Apex Splices, climbing the persistent **Hall of Vectors Leaderboard**, and auto-saving checkpoints between every level.
 
 ---
 
-## Key Features (`v0.8.0` — Bio-Evolution & Escalating Pathogens Overhaul)
+## Key Features (`v0.9.0` — Hall of Vectors Leaderboard & Between-Level Checkpoints)
+
+- **Hall of Vectors Leaderboard (All-Time & Daily Outbreak Top 10):** Record your pilot callsign after every run on both **All-Time** and **Daily Outbreak** Top-10 boards, persisted across Desktop, Android, and WebAssembly (`localStorage` + `user://`!).
+- **Automatic Between-Level Checkpoint Saves:** Every cleared stage and Mutation Lab pick automatically commits a checkpoint (`HP X/Y`, Score, Enzymes, Mutations, Splices, Mythic Cores, and timestamp). Click **SAVE & EXIT TO TITLE** on the Stage Clear modal or pause menu anytime, then resume right where you left off with **CONTINUE CHECKPOINT**!
 
 - **Persistent Health Carry-Over:** Your HP (`HP X/5`) strictly persists from slide to slide — never freely reset to 5 after each level! Earn renewals through rare **Vital Cells** (`1` max per slide, or emergency at 1 HP), **Stem Repair** flawless clears, or the **Golden Symbiosis** Apex Splice.
 - **18 Mutations, 7 Apex Splices & 4 Mythic Cores:** Added 6 new Mutations (*Stem Repair*, *Phase Dash*, *Chain Lysis*, *Bio-Decoy*, *Reaper Edge*, *Static Web*) with custom animated dark-field upgrade cards, 3 new Apex Splices (*Immortal Shell*, *Prism Overdrive*, *Cytokine Storm*), and the **Aegis Reactor** Mythic Core.
@@ -52,8 +55,8 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.8.0_Win64.zip`.
-- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.8.0.apk`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.8.0_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.9.0_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.9.0.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.9.0_Web_HTML5.zip`.
 - **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

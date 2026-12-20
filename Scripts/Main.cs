@@ -22,12 +22,13 @@ namespace ImmuneVector
         Main,
         BioLab,
         Settings,
-        FieldGuide
+        FieldGuide,
+        Leaderboard
     }
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.8.0";
+        public const string GameVersion = "v0.9.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -84,8 +85,13 @@ namespace ImmuneVector
         private Button _btnSecondary = null!;
         private HBoxContainer _subButtonsRow = null!;
         private Button _btnOpenLab = null!;
+        private Button _btnOpenLeaderboard = null!;
         private Button _btnOpenSettings = null!;
         private Button _btnOpenGuide = null!;
+        private HBoxContainer _gameOverSubmitRow = null!;
+        private LineEdit _txtPilotName = null!;
+        private Button _btnSubmitScore = null!;
+        private Label _lblSubmitStatus = null!;
         private HBoxContainer _footerActionsRow = null!;
         private Button _btnReplayIntro = null!;
         private Button _btnExitGame = null!;
@@ -114,6 +120,17 @@ namespace ImmuneVector
         private VBoxContainer _pageGuide = null!;
         private BoxContainer _guideCols = null!;
         private Button _btnGuideBack = null!;
+
+        // Hall of Vectors Leaderboard Page
+        private VBoxContainer _pageLeaderboard = null!;
+        private Button _btnLbAllTime = null!;
+        private Button _btnLbDaily = null!;
+        private VBoxContainer _lbRowsContainer = null!;
+        private Button _btnLbBack = null!;
+        private bool _leaderboardShowDaily;
+        private bool _runScoreSubmitted;
+        private int _lastSubmittedRank = -1;
+
         private Label _modalFooter = null!;
 
         // Between-Stage Holographic Mutation Draft Overlay
@@ -136,7 +153,7 @@ namespace ImmuneVector
         private Label _toastTitle = null!;
         private Label _toastSub = null!;
         private float _toastTimer;
-        private readonly Queue<string> _toastQueue = new Queue<string>();
+        private readonly Queue<(string Title, string Sub)> _toastQueue = new Queue<(string, string)>();
 
         private TouchDeckVisibilityMode _touchVisibility = TouchDeckVisibilityMode.Auto;
         private SimPhase _lastDisplayedPhase = (SimPhase)255;
@@ -219,6 +236,7 @@ namespace ImmuneVector
                     _captureQueue.Enqueue(("citadel", $"{outDir}/05_stage6_multiboss.png"));
                     _captureQueue.Enqueue(("hepatic", $"{outDir}/07_stage7_hepatic.png"));
                     _captureQueue.Enqueue(("renal", $"{outDir}/08_stage8_renal.png"));
+                    _captureQueue.Enqueue(("leaderboard", $"{outDir}/09_leaderboard.png"));
                 }
                 else if (args[i] == "--capture-preview" && i + 1 < args.Length)
                 {
@@ -292,7 +310,7 @@ namespace ImmuneVector
             }
             else if (what == NotificationWMCloseRequest)
             {
-                if (_sim != null && (_sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft))
+                if (_sim != null && (_sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.StageClear || _sim.Phase == SimPhase.MutationDraft))
                     BankRunProgress(saveSession: true);
             }
         }
@@ -311,6 +329,8 @@ namespace ImmuneVector
             if (_splash.IsPlaying) return;
             if (@event is InputEventKey key && key.Pressed && !key.Echo)
             {
+                if (_txtPilotName != null && _txtPilotName.HasFocus())
+                    return;
                 if (key.Keycode == Key.Escape)
                 {
                     _input.QueuePauseFromUi();
@@ -541,6 +561,7 @@ namespace ImmuneVector
                 if (_sim.Phase == SimPhase.StageClear)
                 {
                     BankRunProgress(saveSession: true);
+                    EnqueueToast("CHECKPOINT SAVED", $"STAGE {_sim.StageNumber} CLEAR - HP {_sim.Lives}/{_sim.RunMaxLives}");
                     _stageClearDelayTimer = 0.85f;
                     _lastDisplayedPhase = SimPhase.StageClear;
                 }
@@ -656,6 +677,17 @@ namespace ImmuneVector
                     _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Left });
                 for (int s = 0; s < 15; s++)
                     _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+                _captureWaitFrames = 4;
+            }
+            else if (mode == "leaderboard")
+            {
+                _splash.Skip();
+                _sim.SetupStage(1, resetRun: true);
+                _renderer.ApplySectorPalette(1);
+                _leaderboardShowDaily = false;
+                _lastSubmittedRank = 0;
+                _modalPage = ModalSubPage.Leaderboard;
+                SyncModalForPhase(SimPhase.Title);
                 _captureWaitFrames = 4;
             }
             else if (mode == "splash")
@@ -816,11 +848,17 @@ namespace ImmuneVector
             }
         }
 
+        private void EnqueueToast(string title, string sub)
+        {
+            _toastQueue.Enqueue((title, sub));
+        }
+
         private void UnlockAchievementWithToast(AchievementId id)
         {
             if (_profile.UnlockAchievement(id))
             {
-                _toastQueue.Enqueue(RoguelikeCatalog.AchievementTitle(id));
+                EnqueueToast($"TROPHY: {RoguelikeCatalog.AchievementTitle(id)}",
+                    $"{_profile.UnlockedAchievementCount()}/{RoguelikeCatalog.AchievementCount} UNLOCKED");
                 _audio.Play("achievement_unlock", -4f);
             }
         }
@@ -837,9 +875,9 @@ namespace ImmuneVector
             }
             if (_toastTimer <= 0f && _toastQueue.Count > 0)
             {
-                string title = _toastQueue.Dequeue();
-                _toastTitle.Text = $"TROPHY: {title}";
-                _toastSub.Text = $"{_profile.UnlockedAchievementCount()}/{RoguelikeCatalog.AchievementCount} UNLOCKED";
+                var (title, sub) = _toastQueue.Dequeue();
+                _toastTitle.Text = title;
+                _toastSub.Text = sub;
                 _toastPanel.Visible = true;
                 _toastTimer = 3.2f;
             }
@@ -854,10 +892,47 @@ namespace ImmuneVector
                 _profile.SaveSession(_sim.ExportSession());
         }
 
+        private void SubmitCurrentRunScore(bool silentIfAuto = false)
+        {
+            if (_runScoreSubmitted || _sim.Score <= 0) return;
+            _runScoreSubmitted = true;
+            string pilot = _txtPilotName != null && !string.IsNullOrWhiteSpace(_txtPilotName.Text)
+                ? _txtPilotName.Text
+                : _profile.Data.PilotName;
+            string chassisName = RoguelikeCatalog.GetChassis(_sim.ActiveSetup.Chassis).Name;
+            string sectorName = RoguelikeCatalog.OrganSectorName(_sim.StageNumber);
+            _lastSubmittedRank = _profile.RecordLeaderboardRun(
+                pilot,
+                _sim.Score,
+                _sim.StageNumber,
+                sectorName,
+                chassisName,
+                _sim.ActiveMutations.Count,
+                _sim.ActiveSetup.IsDailyOutbreak);
+            RefreshLeaderboardUi();
+
+            if (!silentIfAuto)
+            {
+                if (_lblSubmitStatus != null)
+                {
+                    _lblSubmitStatus.Visible = true;
+                    _lblSubmitStatus.Text = _lastSubmittedRank >= 0
+                        ? $"RANK #{_lastSubmittedRank + 1} RECORDED!"
+                        : "RUN LOGGED";
+                }
+                if (_gameOverSubmitRow != null)
+                    _gameOverSubmitRow.Visible = false;
+                if (_lastSubmittedRank >= 0)
+                    _audio.Play("achievement_unlock", -4f);
+            }
+        }
+
         private void StartNewGame()
         {
             _stageClearDelayTimer = 0f;
             _modalPage = ModalSubPage.Main;
+            _runScoreSubmitted = false;
+            _lastSubmittedRank = -1;
             _bankedEnzymesThisRun = 0;
             _profile.ClearSession();
             _sim.StartNewRun(_profile.BuildStandardRunSetup());
@@ -870,6 +945,8 @@ namespace ImmuneVector
         {
             _stageClearDelayTimer = 0f;
             _modalPage = ModalSubPage.Main;
+            _runScoreSubmitted = false;
+            _lastSubmittedRank = -1;
             _bankedEnzymesThisRun = 0;
             _profile.ClearSession();
             _sim.StartNewRun(_profile.BuildDailyRunSetup());
@@ -887,6 +964,8 @@ namespace ImmuneVector
             }
             _stageClearDelayTimer = 0f;
             _modalPage = ModalSubPage.Main;
+            _runScoreSubmitted = false;
+            _lastSubmittedRank = -1;
             _sim.RestoreSession(_profile.SavedSession);
             _bankedEnzymesThisRun = _sim.Enzymes;
             _renderer.ApplySectorPalette(_sim.StageNumber);
@@ -910,13 +989,14 @@ namespace ImmuneVector
             DispatchFrameEvents();
             _renderer.ApplySectorPalette(_sim.StageNumber);
             BankRunProgress(saveSession: true);
+            EnqueueToast("CHECKPOINT SAVED", $"STAGE {_sim.StageNumber} READY - HP {_sim.Lives}/{_sim.RunMaxLives}");
             SyncModalForPhase(_sim.Phase);
             ApplyPowerProfile();
         }
 
         private void QuitGameSafely()
         {
-            if (_sim != null && (_sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft))
+            if (_sim != null && (_sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.StageClear || _sim.Phase == SimPhase.MutationDraft))
                 BankRunProgress(saveSession: true);
             else
                 _profile?.SaveProfile();
@@ -925,8 +1005,10 @@ namespace ImmuneVector
 
         private void ReturnToTitle()
         {
-            if (_sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.Playing)
+            if (_sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.StageClear || _sim.Phase == SimPhase.MutationDraft)
                 BankRunProgress(saveSession: true);
+            else if (_sim.Phase == SimPhase.GameOver)
+                SubmitCurrentRunScore(silentIfAuto: true);
             _sim.SetupStage(1, resetRun: true);
             _sim.SetPaused(false);
             _modalPage = ModalSubPage.Main;
@@ -1201,11 +1283,11 @@ namespace ImmuneVector
 
             _guideCols.Vertical = isPortrait;
 
-            float cardW = _modalPage == ModalSubPage.BioLab || _modalPage == ModalSubPage.FieldGuide
+            float cardW = _modalPage == ModalSubPage.BioLab || _modalPage == ModalSubPage.FieldGuide || _modalPage == ModalSubPage.Leaderboard
                 ? Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.62f), 340f, isPortrait ? 680f : 760f)
                 : Math.Clamp(vp.X * (isPortrait ? 0.92f : 0.46f), 330f, isPortrait ? 680f : 590f);
             float cardH = isPortrait
-                ? (_modalPage == ModalSubPage.BioLab || _modalPage == ModalSubPage.FieldGuide
+                ? (_modalPage == ModalSubPage.BioLab || _modalPage == ModalSubPage.FieldGuide || _modalPage == ModalSubPage.Leaderboard
                     ? Math.Clamp(vp.Y * 0.72f, 480f, 860f)
                     : Math.Clamp(vp.Y * 0.56f, 460f, 760f))
                 : (_modalPage == ModalSubPage.BioLab
@@ -1353,6 +1435,18 @@ namespace ImmuneVector
             _pageLab.Visible = _modalPage == ModalSubPage.BioLab;
             _pageSettings.Visible = _modalPage == ModalSubPage.Settings;
             _pageGuide.Visible = _modalPage == ModalSubPage.FieldGuide;
+            _pageLeaderboard.Visible = _modalPage == ModalSubPage.Leaderboard;
+
+            if (_modalPage == ModalSubPage.Leaderboard)
+            {
+                _modalInfoBox.Visible = false;
+                _modalTitle.Text = "HALL OF VECTORS";
+                _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.88f, 0.36f));
+                _modalSubtitle.Text = _leaderboardShowDaily ? "DAILY OUTBREAK - TOP 10" : "ALL-TIME RECORDS - TOP 10";
+                RefreshLeaderboardUi();
+                _btnLbBack.CallDeferred(Control.MethodName.GrabFocus);
+                return;
+            }
 
             if (_modalPage == ModalSubPage.BioLab)
             {
@@ -1379,20 +1473,24 @@ namespace ImmuneVector
                 _modalInfoBox.Visible = false;
                 _modalTitle.Text = "FIELD GUIDE";
                 _modalTitle.AddThemeColorOverride("font_color", new Color(0.45f, 0.98f, 1.0f));
-                _modalSubtitle.Text = "VIRUSES - 6 ORGAN BOSSES - BIO-REACTIONS";
+                _modalSubtitle.Text = "VIRUSES - 8 ORGAN BOSSES - BIO-REACTIONS";
                 _btnGuideBack.CallDeferred(Control.MethodName.GrabFocus);
                 return;
             }
 
-            bool canOpenSubmenus = phase == SimPhase.Title || phase == SimPhase.Paused;
+            bool canOpenSubmenus = phase == SimPhase.Title || phase == SimPhase.Paused || phase == SimPhase.GameOver;
             _subButtonsRow.Visible = canOpenSubmenus;
             _btnOpenLab.Visible = phase == SimPhase.Title;
+            _btnOpenLeaderboard.Visible = canOpenSubmenus;
             _btnReplayIntro.Visible = phase == SimPhase.Title;
             _btnExitGame.Visible = !IsWeb && (phase == SimPhase.Title || phase == SimPhase.Paused || phase == SimPhase.GameOver);
             _btnExitGame.Text = phase == SimPhase.Title ? "EXIT GAME" : "QUIT TO DESKTOP";
             _footerActionsRow.Visible = _btnReplayIntro.Visible || _btnExitGame.Visible;
             _btnContinue.Visible = phase == SimPhase.Title && _profile.HasSavedSession;
             _btnDaily.Visible = phase == SimPhase.Title;
+            bool showSubmit = phase == SimPhase.GameOver && !_runScoreSubmitted && _sim.Score > 0;
+            _gameOverSubmitRow.Visible = showSubmit;
+            _lblSubmitStatus.Visible = phase == SimPhase.GameOver && _runScoreSubmitted;
 
             switch (phase)
             {
@@ -1405,7 +1503,12 @@ namespace ImmuneVector
                     float pactMult = RoguelikeCatalog.PactMultiplier((BioHazardPact)_profile.Data.ActivePactMask);
                     _modalSubtitle.Text = $"{ch.Name}  |  ENZ {_profile.Data.BankedEnzymes}  |  BEST {_profile.Data.HighScore:N0}  ({GameVersion})";
                     if (_profile.SavedSession != null)
-                        _btnContinue.Text = $"CONTINUE RUN (STAGE {_profile.SavedSession.StageNumber} | {_profile.SavedSession.Score:N0} PTS)";
+                    {
+                        var s = _profile.SavedSession;
+                        _btnContinue.Text = s.PendingDraft
+                            ? $"CONTINUE CHECKPOINT (DRAFT -> STG {s.StageNumber + 1} | HP {s.Lives}/{s.RunMaxLives} | {s.Score:N0})"
+                            : $"CONTINUE CHECKPOINT (STAGE {s.StageNumber} | HP {s.Lives}/{s.RunMaxLives} | {s.Score:N0})";
+                    }
                     _btnPrimary.Text = pactMult > 1.01f ? $"PLAY ({pactMult:0.00}x PACT)" : "PLAY";
                     var dailyPreview = RoguelikeCatalog.CreateDailyOutbreak(DateTime.UtcNow);
                     _btnDaily.Text = $"DAILY OUTBREAK - {dailyPreview.DailyLabel}";
@@ -1431,23 +1534,31 @@ namespace ImmuneVector
                     _modalTitle.AddThemeColorOverride("font_color", new Color(0.36f, 1.0f, 0.78f));
                     var nextBp = StageDirector.BuildBlueprint(_sim.StageNumber + 1);
                     _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0.0}%  |  NEXT: {nextBp.BossBannerSummary()}";
-                    _modalBody.Text = $"HP {_sim.Lives}/{_sim.RunMaxLives} CARRIED   |   SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   MUTATIONS {_sim.ActiveMutations.Count}";
+                    _modalBody.Text = $"CHECKPOINT SAVED  |  HP {_sim.Lives}/{_sim.RunMaxLives} CARRIED  |  SCORE {_sim.Score:N0}  |  ENZ {_sim.Enzymes}";
                     _btnPrimary.Text = $"MUTATION LAB -> STAGE {_sim.StageNumber + 1}";
-                    _btnSecondary.Text = "NEW RUN";
+                    _btnSecondary.Text = "SAVE & EXIT TO TITLE";
                     _btnSecondary.Visible = true;
                     break;
                 }
 
                 case SimPhase.GameOver:
+                {
                     _modalInfoBox.Visible = true;
                     _modalTitle.Text = "NANOBOT LOST";
                     _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.34f, 0.44f));
                     _modalSubtitle.Text = _sim.LastKillInfo != null ? _sim.LastKillInfo.CauseSummary : $"STAGE {_sim.StageNumber}";
                     _modalBody.Text = $"SCORE {_sim.Score:N0} (BEST {_profile.Data.HighScore:N0})   |   BANK {_profile.Data.BankedEnzymes} ENZ";
+                    if (showSubmit)
+                    {
+                        _txtPilotName.Text = _profile.Data.PilotName;
+                        int qualRank = _profile.Leaderboard.QualifiesRank(_sim.Score, _sim.ActiveSetup.IsDailyOutbreak);
+                        _btnSubmitScore.Text = qualRank >= 0 ? $"SAVE #{qualRank + 1}" : "SAVE LOG";
+                    }
                     _btnPrimary.Text = "PLAY AGAIN";
                     _btnSecondary.Text = "TITLE / BIO-LAB";
                     _btnSecondary.Visible = true;
                     break;
+                }
             }
 
             (_btnContinue.Visible ? _btnContinue : _btnPrimary).CallDeferred(Control.MethodName.GrabFocus);
@@ -1461,9 +1572,13 @@ namespace ImmuneVector
             _pageLab.Visible = false;
             _pageSettings.Visible = _modalPage == ModalSubPage.Settings;
             _pageGuide.Visible = _modalPage == ModalSubPage.FieldGuide;
+            _pageLeaderboard.Visible = false;
             _modalInfoBox.Visible = false;
             _subButtonsRow.Visible = true;
             _btnOpenLab.Visible = false;
+            _btnOpenLeaderboard.Visible = false;
+            _gameOverSubmitRow.Visible = false;
+            _lblSubmitStatus.Visible = false;
             _btnContinue.Visible = false;
             _btnDaily.Visible = false;
             _btnReplayIntro.Visible = false;
@@ -1760,9 +1875,37 @@ namespace ImmuneVector
                 else if (_sim.Phase == SimPhase.StageClear)
                     OpenMutationDraft();
                 else
+                {
+                    if (_sim.Phase == SimPhase.GameOver)
+                        SubmitCurrentRunScore(silentIfAuto: true);
                     StartNewGame();
+                }
             };
             _pageMain.AddChild(_btnPrimary);
+
+            _gameOverSubmitRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, Visible = false };
+            _gameOverSubmitRow.AddThemeConstantOverride("separation", 8);
+            _txtPilotName = new LineEdit
+            {
+                MaxLength = 12,
+                PlaceholderText = "CALLSIGN",
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(140, 38)
+            };
+            _txtPilotName.AddThemeFontOverride("font", _fontBold);
+            _txtPilotName.AddThemeFontSizeOverride("font_size", 15);
+            _txtPilotName.TextSubmitted += _ => SubmitCurrentRunScore();
+            _btnSubmitScore = CreateGlassButton("SAVE SCORE", 38);
+            _btnSubmitScore.CustomMinimumSize = new Vector2(120, 38);
+            _btnSubmitScore.Pressed += () => SubmitCurrentRunScore();
+            _gameOverSubmitRow.AddChild(_txtPilotName);
+            _gameOverSubmitRow.AddChild(_btnSubmitScore);
+            _pageMain.AddChild(_gameOverSubmitRow);
+
+            _lblSubmitStatus = CreateHudLabel(string.Empty, 13, new Color(0.38f, 1.0f, 0.78f), bold: true);
+            _lblSubmitStatus.HorizontalAlignment = HorizontalAlignment.Center;
+            _lblSubmitStatus.Visible = false;
+            _pageMain.AddChild(_lblSubmitStatus);
 
             _btnDaily = CreateGlassButton("DAILY OUTBREAK (+30% ENZ)", 38);
             _btnDaily.Pressed += StartDailyGame;
@@ -1771,7 +1914,7 @@ namespace ImmuneVector
             _btnSecondary = CreateGlassButton("RESTART", 38);
             _btnSecondary.Pressed += () =>
             {
-                if (_sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft || _sim.Phase == SimPhase.GameOver)
+                if (_sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.StageClear || _sim.Phase == SimPhase.MutationDraft || _sim.Phase == SimPhase.GameOver)
                 {
                     ReturnToTitle();
                 }
@@ -1787,6 +1930,9 @@ namespace ImmuneVector
             _btnOpenLab = CreateGlassButton("BIO-LAB", 40);
             _btnOpenLab.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnOpenLab.Pressed += () => { _modalPage = ModalSubPage.BioLab; SyncModalForPhase(_sim.Phase); };
+            _btnOpenLeaderboard = CreateGlassButton("SCORES", 40);
+            _btnOpenLeaderboard.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _btnOpenLeaderboard.Pressed += () => { _modalPage = ModalSubPage.Leaderboard; SyncModalForPhase(_sim.Phase); };
             _btnOpenSettings = CreateGlassButton("SETTINGS", 40);
             _btnOpenSettings.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnOpenSettings.Pressed += () => { _modalPage = ModalSubPage.Settings; SyncModalForPhase(_sim.Phase); };
@@ -1794,6 +1940,7 @@ namespace ImmuneVector
             _btnOpenGuide.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnOpenGuide.Pressed += () => { _modalPage = ModalSubPage.FieldGuide; SyncModalForPhase(_sim.Phase); };
             _subButtonsRow.AddChild(_btnOpenLab);
+            _subButtonsRow.AddChild(_btnOpenLeaderboard);
             _subButtonsRow.AddChild(_btnOpenSettings);
             _subButtonsRow.AddChild(_btnOpenGuide);
             _pageMain.AddChild(_subButtonsRow);
@@ -1996,9 +2143,100 @@ namespace ImmuneVector
             _btnGuideBack.Pressed += () => { _modalPage = ModalSubPage.Main; SyncModalForPhase(_sim.Phase); };
             _pageGuide.AddChild(_btnGuideBack);
 
-            _modalFooter = CreateHudLabel(">=15% CUTS SEAL PERMANENTLY  |  PAIR MUTATIONS FOR APEX SPLICES", 12, new Color(0.60f, 0.78f, 0.90f, 0.85f));
+            // Page 5: Hall of Vectors Leaderboard
+            _pageLeaderboard = new VBoxContainer { Visible = false };
+            _pageLeaderboard.AddThemeConstantOverride("separation", 8);
+            rootVBox.AddChild(_pageLeaderboard);
+
+            var lbTabs = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            lbTabs.AddThemeConstantOverride("separation", 8);
+            _btnLbAllTime = CreateGlassButton("ALL-TIME TOP 10", 36, primary: true);
+            _btnLbAllTime.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _btnLbAllTime.Pressed += () => { _leaderboardShowDaily = false; RefreshLeaderboardUi(); };
+            _btnLbDaily = CreateGlassButton("DAILY OUTBREAK", 36);
+            _btnLbDaily.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _btnLbDaily.Pressed += () => { _leaderboardShowDaily = true; RefreshLeaderboardUi(); };
+            lbTabs.AddChild(_btnLbAllTime);
+            lbTabs.AddChild(_btnLbDaily);
+            _pageLeaderboard.AddChild(lbTabs);
+
+            var lbBox = new PanelContainer();
+            lbBox.AddThemeStyleboxOverride("panel", CreateGlassPanel(new Color(0.018f, 0.042f, 0.088f, 0.92f), new Color(0.24f, 0.72f, 0.90f, 0.50f), radius: 10));
+            var lbMargin = new MarginContainer();
+            lbMargin.AddThemeConstantOverride("margin_left", 14);
+            lbMargin.AddThemeConstantOverride("margin_right", 14);
+            lbMargin.AddThemeConstantOverride("margin_top", 10);
+            lbMargin.AddThemeConstantOverride("margin_bottom", 10);
+            _lbRowsContainer = new VBoxContainer();
+            _lbRowsContainer.AddThemeConstantOverride("separation", 4);
+            lbMargin.AddChild(_lbRowsContainer);
+            lbBox.AddChild(lbMargin);
+            _pageLeaderboard.AddChild(lbBox);
+
+            _btnLbBack = CreateGlassButton("BACK", 42, primary: true);
+            _btnLbBack.Pressed += () => { _modalPage = ModalSubPage.Main; SyncModalForPhase(_sim.Phase); };
+            _pageLeaderboard.AddChild(_btnLbBack);
+
+            _modalFooter = CreateHudLabel(">=15% CUTS SEAL PERMANENTLY  |  AUTO-SAVED BETWEEN LEVELS", 12, new Color(0.60f, 0.78f, 0.90f, 0.85f));
             _modalFooter.HorizontalAlignment = HorizontalAlignment.Center;
             rootVBox.AddChild(_modalFooter);
+        }
+
+        private void RefreshLeaderboardUi()
+        {
+            if (_lbRowsContainer == null) return;
+            _modalSubtitle.Text = _leaderboardShowDaily ? "DAILY OUTBREAK - TOP 10" : "ALL-TIME RECORDS - TOP 10";
+            foreach (Node child in _lbRowsContainer.GetChildren())
+                child.QueueFree();
+
+            var hdr = new HBoxContainer();
+            hdr.AddChild(CreateLbCell("#", 38, new Color(0.62f, 0.82f, 0.95f), HorizontalAlignment.Left));
+            hdr.AddChild(CreateLbCell("PILOT", 136, new Color(0.62f, 0.82f, 0.95f), HorizontalAlignment.Left));
+            hdr.AddChild(CreateLbCell("SCORE", 108, new Color(0.62f, 0.82f, 0.95f), HorizontalAlignment.Right));
+            hdr.AddChild(CreateLbCell("STAGE", 76, new Color(0.62f, 0.82f, 0.95f), HorizontalAlignment.Center));
+            hdr.AddChild(CreateLbCell("CHASSIS", 128, new Color(0.62f, 0.82f, 0.95f), HorizontalAlignment.Left));
+            hdr.AddChild(CreateLbCell("MUT", 48, new Color(0.62f, 0.82f, 0.95f), HorizontalAlignment.Right));
+            _lbRowsContainer.AddChild(hdr);
+
+            var list = _leaderboardShowDaily ? _profile.Leaderboard.Daily : _profile.Leaderboard.AllTime;
+            if (list.Count == 0)
+            {
+                var empty = CreateHudLabel("NO DAILY OUTBREAK RUNS RECORDED YET", 14, new Color(0.66f, 0.78f, 0.88f));
+                empty.HorizontalAlignment = HorizontalAlignment.Center;
+                _lbRowsContainer.AddChild(empty);
+                return;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                var e = list[i];
+                bool isNew = i == _lastSubmittedRank && (!_leaderboardShowDaily || e.IsDaily);
+                Color rowCol = isNew
+                    ? new Color(0.36f, 1.0f, 0.78f)
+                    : i == 0 ? new Color(1.0f, 0.88f, 0.34f)
+                    : i == 1 ? new Color(0.84f, 0.90f, 0.98f)
+                    : i == 2 ? new Color(1.0f, 0.66f, 0.38f)
+                    : new Color(0.76f, 0.92f, 1.0f);
+
+                var row = new HBoxContainer();
+                row.AddChild(CreateLbCell($"#{i + 1}", 38, rowCol, HorizontalAlignment.Left));
+                row.AddChild(CreateLbCell(e.Name, 136, rowCol, HorizontalAlignment.Left));
+                row.AddChild(CreateLbCell($"{e.Score:N0}", 108, rowCol, HorizontalAlignment.Right));
+                row.AddChild(CreateLbCell($"STG {e.Stage}", 76, rowCol, HorizontalAlignment.Center));
+                row.AddChild(CreateLbCell(e.Chassis, 128, rowCol, HorizontalAlignment.Left));
+                row.AddChild(CreateLbCell($"{e.Mutations}", 48, rowCol, HorizontalAlignment.Right));
+                _lbRowsContainer.AddChild(row);
+            }
+        }
+
+        private Label CreateLbCell(string text, float minWidth, Color color, HorizontalAlignment align)
+        {
+            var l = CreateHudLabel(text, 13, color, bold: true);
+            l.CustomMinimumSize = new Vector2(minWidth, 20f);
+            l.HorizontalAlignment = align;
+            l.ClipText = true;
+            l.SizeFlagsHorizontal = minWidth >= 100f ? Control.SizeFlags.ExpandFill : Control.SizeFlags.Fill;
+            return l;
         }
 
         private void BuildMutationDraftOverlay()

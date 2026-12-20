@@ -185,6 +185,8 @@ namespace ImmuneVector.Core
         public List<int> MythicCores { get; set; } = new List<int>();
         public bool PhoenixUsed { get; set; }
         public bool PendingDraft { get; set; }
+        public string SavedAtUtc { get; set; } = string.Empty;
+        public int ClearedStages { get; set; }
     }
 
     public sealed class DraftOption

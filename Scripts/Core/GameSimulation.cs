@@ -359,7 +359,9 @@ namespace ImmuneVector.Core
                 DailySeed = ActiveSetup.DailySeed,
                 DailyLabel = ActiveSetup.DailyLabel,
                 PhoenixUsed = PhoenixUsed,
-                PendingDraft = Phase == SimPhase.MutationDraft || Phase == SimPhase.StageClear
+                PendingDraft = Phase == SimPhase.MutationDraft || Phase == SimPhase.StageClear,
+                SavedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm"),
+                ClearedStages = Phase == SimPhase.StageClear || Phase == SimPhase.MutationDraft ? StageNumber : Math.Max(0, StageNumber - 1)
             };
             foreach (var m in ActiveMutations) snap.Mutations.Add((int)m);
             foreach (var s in ActiveSplices) snap.ApexSplices.Add((int)s);
