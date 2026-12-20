@@ -204,10 +204,11 @@ $exportExit = 1
 
 try {
     # Godot 4.7.2 non-Gradle Android export template requires net9.0 while Desktop stays on net8.0
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     $net9Csproj = $CsprojBackup -replace '<TargetFramework>net8\.0</TargetFramework>', '<TargetFramework>net9.0</TargetFramework>'
     if ($net9Csproj -ne $CsprojBackup) {
         Write-Host "[6/6] Temporarily targeting net9.0 in ImmuneVector.csproj for Godot 4.7.2 Android template..." -ForegroundColor DarkCyan
-        Set-Content -Path $CsprojPath -Value $net9Csproj -NoNewline -Encoding UTF8
+        [System.IO.File]::WriteAllText($CsprojPath, $net9Csproj, $utf8NoBom)
     }
 
     if ($HasReleaseKeystore) {
@@ -232,7 +233,7 @@ try {
     }
 } finally {
     if (-not $CsprojRestored) {
-        Set-Content -Path $CsprojPath -Value $CsprojBackup -NoNewline -Encoding UTF8
+        [System.IO.File]::WriteAllText($CsprojPath, $CsprojBackup, (New-Object System.Text.UTF8Encoding($false)))
         $CsprojRestored = $true
         Write-Host "[6/6] Restored ImmuneVector.csproj back to net8.0." -ForegroundColor DarkCyan
     }
