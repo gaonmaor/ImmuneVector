@@ -1,12 +1,22 @@
-# Immune Vector `v0.6.0` — *Bioluminescent Roguelike Microscopic Volfied*
+# Immune Vector `v0.7.0` — *Bioluminescent Roguelike Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
-Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides, carving infected organs back to life while outsmarting 5 distinct virus archetypes and an Apex Pathogen Boss.
+Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides, carving infected organs back to life while outsmarting 5 distinct virus archetypes, Elite variants, and multi-boss pathogen rosters.
 
 ---
 
-## Key Features (`v0.6.0` — Hand-Painted Dark-Field Art & Roguelike Bio-Evolution)
+## Key Features (`v0.7.0` — Multi-Boss Escalation & Living Organ Gimmicks)
+
+- **Multi-Boss Pathogen Rosters (1 to 3 Simultaneous Bosses!):** Stages now escalate from single-boss openings (**Cardiac Apex**, **Vascular Leech**) into **2-boss duels** (**Pulmonary**, **Neural**, tethered **Cytokine Twins**) and **3-boss finales** (**Marrow Citadel**). Cycle 2+ loops add even more bosses and Elite virus promotions! Isolate any smaller boss pocket during a slice to excise that boss for `+3,500` bonus and stun the survivors.
+- **6 Distinct Organ Gimmicks & Biome-Specific Scenery:** Every organ sector now feels, looks, and sounds completely different with unique procedural tissue shaders, color palettes, organ-themed particle weather, adaptive music tempo/pitch, and a sleek **Sector Intro Banner**:
+  - **I. Cardiac Chamber (`SYSTOLIC PULSE`):** Rhythmic heartbeat surges accelerate viruses — slice during the pulse for `+35%` score!
+  - **II. Vascular Artery (`ARTERIAL CURRENT`):** Directional bloodstream currents drift spores and reverse every 9 seconds.
+  - **III. Pulmonary Alveoli (`TOXIC MIASMA`):** Drifting green spore clouds drain shield on contact — enclose them to purify for jackpot Enzymes!
+  - **IV. Neural Cortex (`SYNAPTIC RELAYS`):** Electric relay pylons fire arc tripwires — enclose them to hijack into permanent allied **Bio-Turrets**!
+  - **V. Lymphatic Nexus (`MUTAGEN VORTEX`):** Central gravity vortex bends projectiles around **Volatile Cells** that detonate when enclosed.
+  - **VI. Marrow Citadel (`MARROW CRYSTALS`):** Golden crystal formations — enclose one to upgrade even a small cut into permanent **Cauterized** armor!
+- **Elite Virus Promotions:** Larger golden-crowned Elite viruses carry extra HP and drop `2x` Enzymes / `2.5x` score when excised.
 
 - **Hand-Painted Bioluminescent Dark-Field Art (`living_sprite.gdshader`):** 13 bespoke painted sprites covering the **Nanobot Scalpel**, all **5 Virus Species**, **Wall Phage Saws**, and all **6 Signature Organ Bosses**, animated with organic sway, breathing swell, selective emissive cores, wounded heat-crack fissures, volumetric Gaussian glows, feathered altitude drop-shadows, and a beveled gold-bracketed microscope slide frame.
 
@@ -37,8 +47,8 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.6.0_Win64.zip`.
-- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.6.0.apk`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.6.0_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.7.0_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.7.0.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.7.0_Web_HTML5.zip`.
 - **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

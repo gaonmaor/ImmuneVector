@@ -7,10 +7,10 @@
 * **Classification:** `Games`
 * **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP & Android APK!)*
 * **Embed options (itch.io HTML5):**
-  * Upload `dist/ImmuneVector_v0.6.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
+  * Upload `dist/ImmuneVector_v0.7.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
   * Viewport dimensions: `1280 × 720`, **"Click to launch in fullscreen"** (or embedded with Fullscreen button), check **"Mobile friendly"**!
   * **SharedArrayBuffer:** Leave **UNCHECKED** (our build is single-threaded AOT WASM — works everywhere with zero header restrictions!)
-* **Release status:** `In development` *(v0.6.0)*
+* **Release status:** `In development` *(v0.7.0)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
 * **Genre:** `Action` *(or `Arcade`)*
 * **Tags (up to 10):** `volfied`, `qix`, `arcade`, `retro`, `action`, `roguelite`, `2d`, `godot`, `microscopic`, `controller-support`
@@ -25,7 +25,7 @@
 
 **Immune Vector** is a modern **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** racing along the cell membrane of infected organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, and reclaim 80%+ of every slide!
 
-*Completely free (`v0.6.0`) — featuring 13 hand-painted bioluminescent dark-field sprites, living-organism shaders, selective HDR bloom, between-stage Roguelike Mutation Drafts, Apex Splices, Mythic Bio-Cores, 6 Organ Bosses, Bio-Lab Hangar, Daily Outbreak mode, and Direct Finger-Follow Touch!*
+*Completely free (`v0.7.0`) — featuring **Multi-Boss battles (up to 3 simultaneous bosses!)**, **6 unique Organ Gimmicks** (Systolic Pulse, Arterial Current, Toxic Miasma, Synaptic Relays, Mutagen Vortex, Marrow Crystals), biome-distinct dark-field scenery & weather, **Elite Virus promotions**, 13 hand-painted sprites, selective HDR bloom, Roguelike Mutation Drafts, Apex Splices, Mythic Bio-Cores, Bio-Lab Hangar, Daily Outbreak mode, and Direct Finger-Follow Touch!*
 
 ---
 
@@ -66,13 +66,13 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 
 ### ✦ Install Instructions
 * **Browser (HTML5 / WebAssembly):** Click **Run game** directly on this page!
-* **Android (ARM64 APK):** Download `ImmuneVector_v0.6.0.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
-* **Windows (64-bit):** Download `ImmuneVector_v0.6.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
+* **Android (ARM64 APK):** Download `ImmuneVector_v0.7.0.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
+* **Windows (64-bit):** Download `ImmuneVector_v0.7.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
 
 ---
 
 ### ✦ Feedback Wanted!
-*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.6.0` Hand-Painted Art & Roguelike** release — drop a comment with feedback on builds, bosses, or mutations you want to see next!
+*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.7.0` Multi-Boss & Living Organ Escalation** release — drop a comment with feedback on builds, bosses, or mutations you want to see next!
 
 ---
 
@@ -80,11 +80,13 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 * **Cover Image (`630×500`):** `store_kit/itch/immune_vector_cover_630x500.png`
 * **Studio Avatar (`512×512`):** `store_kit/itch/wonky_wolf_avatar_512x512.png`
 * **Build Files:**
-  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.6.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
-  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.6.0.apk` *(Platform: Android)*
-  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.6.0_Win64.zip` *(Platform: Windows)*
+  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.7.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
+  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.7.0.apk` *(Platform: Android)*
+  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.7.0_Win64.zip` *(Platform: Windows)*
 * **Screenshots:**
   1. `store_kit/screenshots/01_title_menu.png`
   2. `store_kit/screenshots/02_action_viruses.png`
   3. `store_kit/screenshots/03_cauterize_cut.png`
-  4. `store_kit/screenshots/04_studio_splash.png`
+  4. `store_kit/screenshots/04_mutation_draft.png`
+  5. `store_kit/screenshots/05_stage6_multiboss.png`
+  6. `store_kit/screenshots/06_stage3_pulmonary.png`

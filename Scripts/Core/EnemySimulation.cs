@@ -6,6 +6,7 @@ namespace ImmuneVector.Core
     public sealed class BossEntity
     {
         public OrganBossKind Kind = OrganBossKind.CardiacApex;
+        public int SlotIndex;
         public bool IsTwin;
         public Vec2 Position;
         public Vec2 Velocity;
@@ -50,6 +51,16 @@ namespace ImmuneVector.Core
         public float PulsePhase;
     }
 
+    public sealed class StageHazardEntity
+    {
+        public StageHazardKind Kind;
+        public Vec2 Position;
+        public Vec2 Velocity;
+        public float Radius = 4.2f;
+        public float PulsePhase;
+        public float ActionTimer = 3.5f;
+    }
+
     public sealed class ArcBoltVisual
     {
         public Vec2 From;
@@ -78,6 +89,7 @@ namespace ImmuneVector.Core
         public Vec2 TargetDir;
         public int Generation; // For MitosisBlob (0 = can split once, 1 = daughter)
         public int Hp = 1;
+        public bool IsElite;
         public float ChilledTimer; // Chilled by Cryo-Wake trail mutation!
         public List<Vec2> BodySegments { get; } = new List<Vec2>(6); // For NecroCreeper segmented worm
     }

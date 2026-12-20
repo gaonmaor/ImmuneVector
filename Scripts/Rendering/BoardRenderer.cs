@@ -60,11 +60,10 @@ namespace ImmuneVector.Rendering
         private ShaderMaterial? _boardMaterial;
         private WorldEnvironment? _worldEnv;
 
-        // Living-Shader Painted Sprite2D Layer (Wyrm-Morph style!)
-        private Sprite2D? _bossSprite;
-        private ShaderMaterial? _bossLivingMat;
-        private Sprite2D? _twinBossSprite;
-        private ShaderMaterial? _twinLivingMat;
+        // Living-Shader Painted Sprite2D Layer (4-slot Multi-Boss pool + Hero Nanobot!)
+        private const int MaxBossSpriteSlots = 4;
+        private readonly Sprite2D?[] _bossSprites = new Sprite2D?[MaxBossSpriteSlots];
+        private readonly ShaderMaterial?[] _bossLivingMats = new ShaderMaterial?[MaxBossSpriteSlots];
         private Sprite2D? _playerSprite;
         private ShaderMaterial? _playerLivingMat;
         private TopFxCanvas? _topFxLayer;
@@ -94,14 +93,20 @@ namespace ImmuneVector.Rendering
         private Vector2 _cutWaveOrigin = new Vector2(0.5f, 0.5f);
         private float _cutWaveCaut;
 
-        private static readonly (Color Primary, Color Secondary, Color Infected)[] SectorPalettes =
+        private static readonly (Color Primary, Color Secondary, Color Infected, Color VoidTint, Color MoteA, Color MoteB)[] SectorPalettes =
         {
-            (new Color(0.86f, 0.22f, 0.34f), new Color(1.0f, 0.72f, 0.28f), new Color(0.28f, 0.05f, 0.28f)),
-            (new Color(0.10f, 0.78f, 0.76f), new Color(0.54f, 0.96f, 0.88f), new Color(0.16f, 0.07f, 0.34f)),
-            (new Color(0.18f, 0.48f, 0.96f), new Color(1.0f, 0.82f, 0.32f), new Color(0.22f, 0.04f, 0.32f)),
-            (new Color(0.16f, 0.84f, 0.48f), new Color(0.76f, 0.44f, 1.0f), new Color(0.24f, 0.06f, 0.30f)),
-            (new Color(0.92f, 0.64f, 0.20f), new Color(1.0f, 0.94f, 0.76f), new Color(0.28f, 0.08f, 0.20f)),
-            (new Color(0.95f, 0.16f, 0.32f), new Color(1.0f, 0.85f, 0.35f), new Color(0.32f, 0.04f, 0.18f))
+            // 0: Cardiac Chamber (Crimson / Warm Gold)
+            (new Color(0.88f, 0.22f, 0.34f), new Color(1.0f, 0.72f, 0.28f), new Color(0.34f, 0.05f, 0.22f), new Color(0.032f, 0.012f, 0.028f), new Color(1.0f, 0.26f, 0.42f), new Color(1.0f, 0.76f, 0.30f)),
+            // 1: Vascular Artery (Electric Teal / Coral-Amber)
+            (new Color(0.10f, 0.80f, 0.78f), new Color(1.0f, 0.56f, 0.32f), new Color(0.08f, 0.24f, 0.34f), new Color(0.010f, 0.028f, 0.044f), new Color(0.24f, 0.94f, 0.92f), new Color(1.0f, 0.42f, 0.36f)),
+            // 2: Pulmonary Alveoli (Bioluminescent Emerald / Seafoam)
+            (new Color(0.16f, 0.86f, 0.48f), new Color(0.68f, 1.0f, 0.76f), new Color(0.06f, 0.26f, 0.20f), new Color(0.010f, 0.030f, 0.026f), new Color(0.32f, 1.0f, 0.58f), new Color(0.58f, 1.0f, 0.82f)),
+            // 3: Neural Synapse (Electric Sapphire / Synaptic Gold)
+            (new Color(0.20f, 0.54f, 1.0f), new Color(1.0f, 0.86f, 0.32f), new Color(0.10f, 0.14f, 0.40f), new Color(0.012f, 0.018f, 0.056f), new Color(0.36f, 0.72f, 1.0f), new Color(1.0f, 0.88f, 0.36f)),
+            // 4: Lymphatic Nexus (Royal Ultraviolet / Neon Mint)
+            (new Color(0.68f, 0.30f, 1.0f), new Color(0.38f, 1.0f, 0.82f), new Color(0.26f, 0.06f, 0.36f), new Color(0.024f, 0.010f, 0.048f), new Color(0.78f, 0.38f, 1.0f), new Color(0.36f, 0.98f, 0.86f)),
+            // 5: Marrow Citadel (Molten Amber-Gold / Ivory-Gold)
+            (new Color(0.96f, 0.62f, 0.18f), new Color(1.0f, 0.92f, 0.64f), new Color(0.32f, 0.14f, 0.06f), new Color(0.034f, 0.018f, 0.012f), new Color(1.0f, 0.72f, 0.24f), new Color(1.0f, 0.92f, 0.58f))
         };
 
         public void Initialize(GameSimulation sim)
@@ -169,32 +174,26 @@ namespace ImmuneVector.Rendering
 
         private void SetupLivingEntitySprites()
         {
-            if (_bossSprite != null) return;
+            if (_bossSprites[0] != null) return;
 
             Shader? livingShader = BioSpriteVault.LivingSpriteShader;
-            _bossLivingMat = livingShader != null ? new ShaderMaterial { Shader = livingShader } : null;
-            _twinLivingMat = livingShader != null ? new ShaderMaterial { Shader = livingShader } : null;
+            for (int i = 0; i < MaxBossSpriteSlots; i++)
+            {
+                var mat = livingShader != null ? new ShaderMaterial { Shader = livingShader } : null;
+                var sp = new Sprite2D
+                {
+                    Centered = true,
+                    Material = mat,
+                    TextureFilter = TextureFilterEnum.Linear,
+                    Visible = false,
+                    ZIndex = 1
+                };
+                AddChild(sp);
+                _bossLivingMats[i] = mat;
+                _bossSprites[i] = sp;
+            }
+
             _playerLivingMat = livingShader != null ? new ShaderMaterial { Shader = livingShader } : null;
-
-            _bossSprite = new Sprite2D
-            {
-                Centered = true,
-                Material = _bossLivingMat,
-                TextureFilter = TextureFilterEnum.Linear,
-                ZIndex = 1
-            };
-            AddChild(_bossSprite);
-
-            _twinBossSprite = new Sprite2D
-            {
-                Centered = true,
-                Material = _twinLivingMat,
-                TextureFilter = TextureFilterEnum.Linear,
-                Visible = false,
-                ZIndex = 1
-            };
-            AddChild(_twinBossSprite);
-
             _playerSprite = new Sprite2D
             {
                 Centered = true,
@@ -251,6 +250,20 @@ namespace ImmuneVector.Rendering
             _boardMaterial.SetShaderParameter("tissue_primary", new Vector3(pal.Primary.R, pal.Primary.G, pal.Primary.B));
             _boardMaterial.SetShaderParameter("tissue_secondary", new Vector3(pal.Secondary.R, pal.Secondary.G, pal.Secondary.B));
             _boardMaterial.SetShaderParameter("infected_tint", new Vector3(pal.Infected.R, pal.Infected.G, pal.Infected.B));
+            _boardMaterial.SetShaderParameter("void_tint", new Vector3(pal.VoidTint.R, pal.VoidTint.G, pal.VoidTint.B));
+
+            // Re-theme ambient dark-field weather motes for the new organ!
+            for (int i = 0; i < _motes.Count; i++)
+            {
+                var m = _motes[i];
+                m.Color = (i % 2 == 0) ? pal.MoteA : pal.MoteB;
+                m.NormVel = idx switch
+                {
+                    1 => new Vector2(0.055f + (float)_rng.NextDouble() * 0.045f, ((float)_rng.NextDouble() - 0.5f) * 0.01f),
+                    5 => new Vector2(((float)_rng.NextDouble() - 0.5f) * 0.012f, -0.025f - (float)_rng.NextDouble() * 0.025f),
+                    _ => new Vector2(((float)_rng.NextDouble() - 0.5f) * 0.016f, ((float)_rng.NextDouble() - 0.5f) * 0.016f)
+                };
+            }
         }
 
         public void SetArenaRect(Rect2 rect)
@@ -475,6 +488,37 @@ namespace ImmuneVector.Rendering
                     SpawnBurst(gp, 48, new Color(1.0f, 0.92f, 0.48f));
                     AddCallout(gp, ev.Label, new Color(1.0f, 0.95f, 0.56f));
                     break;
+
+                case "heartbeat_pulse":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 4.5f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = new Vector2((_sim?.Board.Width ?? 120) * 0.5f, (_sim?.Board.Height ?? 100) * 0.45f),
+                        Duration = 0.95f,
+                        MaxRadiusCells = 74f,
+                        Color = new Color(1.0f, 0.22f, 0.36f, 0.72f)
+                    });
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.56f, 0.64f));
+                    break;
+
+                case "hazard_purified":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 7.5f);
+                    _screenFlashAlpha = 0.18f;
+                    _screenFlashColor = new Color(0.42f, 0.98f, 0.88f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.58f,
+                        MaxRadiusCells = 34f,
+                        Color = new Color(1.0f, 0.90f, 0.38f, 0.94f)
+                    });
+                    SpawnBurst(gp, 24, new Color(1.0f, 0.90f, 0.38f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.95f, 0.48f));
+                    break;
+
+                case "gimmick_shift":
+                    AddCallout(gp, ev.Label, new Color(0.42f, 0.98f, 1.0f));
+                    break;
             }
         }
 
@@ -499,7 +543,19 @@ namespace ImmuneVector.Rendering
 
             foreach (var m in _motes)
             {
-                m.NormPos += m.NormVel * dt;
+                if (_sim != null && _sim.ActiveBlueprint.Gimmick == OrganGimmick.ArterialCurrent)
+                {
+                    m.NormPos += new Vector2(MathF.Abs(m.NormVel.X) * _sim.CurrentDirX, m.NormVel.Y) * dt;
+                }
+                else if (_sim != null && _sim.ActiveBlueprint.Gimmick == OrganGimmick.MutagenVortex)
+                {
+                    Vector2 rel = m.NormPos - new Vector2(0.5f, 0.48f);
+                    m.NormPos += new Vector2(-rel.Y, rel.X) * (dt * 0.22f);
+                }
+                else
+                {
+                    m.NormPos += m.NormVel * dt;
+                }
                 if (m.NormPos.X < 0f) m.NormPos.X += 1f;
                 if (m.NormPos.X > 1f) m.NormPos.X -= 1f;
                 if (m.NormPos.Y < 0f) m.NormPos.Y += 1f;
@@ -514,6 +570,8 @@ namespace ImmuneVector.Rendering
                 _boardMaterial.SetShaderParameter("time_sec", _timeSec);
                 _boardMaterial.SetShaderParameter("cryo_factor", _sim.IsCryoFrozen ? 1.0f : 0.0f);
                 _boardMaterial.SetShaderParameter("witch_factor", _sim.IsWitchTimeActive ? 1.0f : 0.0f);
+                _boardMaterial.SetShaderParameter("heartbeat_amt", _sim.IsHeartbeatSurge ? Math.Clamp(_sim.HeartbeatActiveTimer / 1.25f, 0f, 1f) : 0.0f);
+                _boardMaterial.SetShaderParameter("current_dir", _sim.ActiveBlueprint.Gimmick == OrganGimmick.ArterialCurrent ? (float)_sim.CurrentDirX : 0.0f);
                 _boardMaterial.SetShaderParameter("player_uv", new Vector2(
                     _sim.Player.VisualPos.X / _sim.Board.Width,
                     _sim.Player.VisualPos.Y / _sim.Board.Height));
@@ -583,7 +641,7 @@ namespace ImmuneVector.Rendering
 
         private void SyncLivingEntitySprites()
         {
-            if (_sim == null || _bossSprite == null || _playerSprite == null) return;
+            if (_sim == null || _playerSprite == null) return;
 
             Rect2 frameRect = new Rect2(_arenaRect.Position + _shakeOffset, _arenaRect.Size);
             float cellW = _arenaRect.Size.X / _sim.Board.Width;
@@ -591,20 +649,20 @@ namespace ImmuneVector.Rendering
             float unit = (cellW + cellH) * 0.5f;
             Vector2 ToScreen(Vec2 g) => frameRect.Position + new Vector2(g.X * cellW, g.Y * cellH);
 
-            // 1. Primary Organ Boss Sprite with living_sprite.gdshader!
-            SyncOneBossSprite(_sim.Boss, _bossSprite, _bossLivingMat, ToScreen(_sim.Boss.Position), unit);
-
-            // 2. Optional Cytokine Twin Boss Sprite!
-            if (_twinBossSprite != null)
+            // Sync all active Organ Bosses (1 to 4!) into living Sprite2D slots
+            for (int i = 0; i < MaxBossSpriteSlots; i++)
             {
-                if (_sim.TwinBoss != null)
+                var sp = _bossSprites[i];
+                if (sp == null) continue;
+                if (i < _sim.Bosses.Count)
                 {
-                    _twinBossSprite.Visible = true;
-                    SyncOneBossSprite(_sim.TwinBoss, _twinBossSprite, _twinLivingMat, ToScreen(_sim.TwinBoss.Position), unit);
+                    var b = _sim.Bosses[i];
+                    sp.Visible = true;
+                    SyncOneBossSprite(b, sp, _bossLivingMats[i], ToScreen(b.Position), unit);
                 }
                 else
                 {
-                    _twinBossSprite.Visible = false;
+                    sp.Visible = false;
                 }
             }
 
@@ -829,6 +887,9 @@ namespace ImmuneVector.Rendering
                 DrawLine(new Vector2(tx, frameRect.Position.Y - 2f), new Vector2(tx, frameRect.Position.Y - 2f - h), tickCol, 1.2f);
             }
 
+            // Active Organ Gimmick Backdrops & Environmental Hazards!
+            DrawOrganGimmickBackdrops(frameRect, unit, ToScreen);
+
             // Board-mounted Bio-Turrets
             foreach (var t in _sim.Turrets)
             {
@@ -1009,16 +1070,19 @@ namespace ImmuneVector.Rendering
                 DrawPolyline(pts, Colors.White, 2.0f, true);
             }
 
-            // Cytokine Twins Electric Tether + Bosses!
-            if (_sim.TwinBoss != null)
+            // Tether between first 2 bosses (e.g. Cytokine Twins / Cycle II+) + ALL Boss under-glows & tells!
+            if (_sim.ActiveBlueprint.TetherFirstTwoBosses && _sim.Bosses.Count >= 2)
             {
-                Vector2 pA = ToScreen(_sim.Boss.Position);
-                Vector2 pB = ToScreen(_sim.TwinBoss.Position);
+                Vector2 pA = ToScreen(_sim.Bosses[0].Position);
+                Vector2 pB = ToScreen(_sim.Bosses[1].Position);
                 DrawLine(pA, pB, new Color(0.75f, 0.35f, 1.0f, 0.38f), MathF.Max(6f, unit * 1.5f), true);
                 DrawLine(pA, pB, new Color(0.92f, 0.82f, 1.0f, 0.90f), 2.2f, true);
-                DrawBoss(_sim.TwinBoss, pB, ToScreen(_sim.Player.VisualPos), unit);
             }
-            DrawBoss(_sim.Boss, ToScreen(_sim.Boss.Position), ToScreen(_sim.Player.VisualPos), unit);
+            for (int b = 0; b < _sim.Bosses.Count; b++)
+            {
+                var boss = _sim.Bosses[b];
+                DrawBoss(boss, ToScreen(boss.Position), ToScreen(_sim.Player.VisualPos), unit);
+            }
 
             // Mirror Nanobot Spectral Twin (Mythic Core!)
             if (_sim.HasMythic(MythicCoreId.MirrorNanobot))
@@ -1112,6 +1176,111 @@ namespace ImmuneVector.Rendering
             {
                 ci.DrawRect(frameRect, new Color(_screenFlashColor.R, _screenFlashColor.G, _screenFlashColor.B, _screenFlashAlpha), true);
             }
+
+            // Sleek Sector Intro Banner (2.8s on stage entry!)
+            if (_sim.StageBannerTimer > 0f && _sim.Phase == SimPhase.Playing && !_sim.IsInHitFreeze)
+            {
+                DrawSectorIntroBanner(ci, frameRect, unit);
+            }
+        }
+
+        private void DrawOrganGimmickBackdrops(Rect2 frameRect, float unit, Func<Vec2, Vector2> toScreen)
+        {
+            if (_sim == null) return;
+
+            if (_sim.ActiveBlueprint.Gimmick == OrganGimmick.HeartbeatPulse && _sim.IsHeartbeatSurge)
+            {
+                float alpha = Math.Clamp(_sim.HeartbeatActiveTimer / 1.25f, 0f, 1f) * 0.24f;
+                BioVisualCraft.DrawSoftRing(this, frameRect.GetCenter(), MathF.Min(frameRect.Size.X, frameRect.Size.Y) * (0.58f - alpha * 0.4f), new Color(1.0f, 0.18f, 0.34f, alpha * 2.2f));
+            }
+            else if (_sim.ActiveBlueprint.Gimmick == OrganGimmick.ArterialCurrent)
+            {
+                string arrow = _sim.CurrentDirX > 0 ? ">>>" : "<<<";
+                float scroll = (_timeSec * 0.18f * _sim.CurrentDirX) % 1f;
+                if (scroll < 0f) scroll += 1f;
+                Color flowCol = new Color(0.28f, 0.96f, 0.94f, 0.18f);
+                for (int row = 0; row < 4; row++)
+                {
+                    float y = frameRect.Position.Y + frameRect.Size.Y * (0.18f + row * 0.21f);
+                    for (int col = 0; col < 3; col++)
+                    {
+                        float x = frameRect.Position.X + frameRect.Size.X * ((scroll + col * 0.33f) % 1f);
+                        DrawCenteredText(this, new Vector2(x, y), arrow, Math.Max(14, (int)(unit * 2.4f)), flowCol);
+                    }
+                }
+            }
+            else if (_sim.ActiveBlueprint.Gimmick == OrganGimmick.MutagenVortex)
+            {
+                Vector2 vc = toScreen(_sim.VortexCenter);
+                for (int k = 1; k <= 3; k++)
+                {
+                    float rr = unit * (9f + k * 8.5f);
+                    DrawArc(vc, rr, _timeSec * (1.2f / k) + k, _timeSec * (1.2f / k) + k + Mathf.Pi * 1.3f, 36, new Color(0.72f, 0.34f, 1.0f, 0.20f / k), 2.2f, true);
+                }
+            }
+
+            // Render interactive Organ Gimmick Hazards!
+            foreach (var h in _sim.Hazards)
+            {
+                Vector2 hp = toScreen(h.Position);
+                float pulse = 1f + 0.10f * MathF.Sin(h.PulsePhase);
+                float hr = h.Radius * unit * pulse;
+                switch (h.Kind)
+                {
+                    case StageHazardKind.MiasmaCloud:
+                        BioVisualCraft.DrawSoftGlow(this, hp, hr * 1.38f, new Color(0.24f, 1.0f, 0.44f, 0.34f));
+                        BioVisualCraft.DrawSoftGlow(this, hp + new Vector2(hr * 0.32f, -hr * 0.18f), hr * 0.92f, new Color(0.56f, 1.0f, 0.26f, 0.24f));
+                        DrawArc(hp, hr * 0.94f, _timeSec * 0.6f, _timeSec * 0.6f + Mathf.Pi * 1.6f, 28, new Color(0.45f, 1.0f, 0.56f, 0.38f), 1.8f, true);
+                        DrawCenteredText(this, hp, "MIASMA", Math.Max(10, (int)(unit * 1.2f)), new Color(0.66f, 1.0f, 0.72f, 0.85f));
+                        break;
+
+                    case StageHazardKind.SynapticPylon:
+                        BioVisualCraft.DrawSoftGlow(this, hp, hr * 1.9f, new Color(0.28f, 0.72f, 1.0f, 0.38f));
+                        BioVisualCraft.DrawSoftRing(this, hp, hr * 1.45f, new Color(1.0f, 0.88f, 0.34f, 0.62f));
+                        DrawHex(hp, hr * 0.92f, h.PulsePhase * 0.35f, new Color(0.08f, 0.26f, 0.58f, 0.92f), new Color(0.45f, 0.94f, 1.0f));
+                        DrawCircle(hp, hr * 0.28f, new Color(1.0f, 0.92f, 0.46f));
+                        DrawCenteredText(this, hp + new Vector2(0f, -hr * 1.25f), "RELAY", Math.Max(10, (int)(unit * 1.2f)), new Color(0.62f, 0.96f, 1.0f));
+                        break;
+
+                    case StageHazardKind.VolatileCell:
+                        BioVisualCraft.DrawSoftGlow(this, hp, hr * 1.95f, new Color(1.0f, 0.44f, 0.16f, 0.42f));
+                        DrawArc(hp, hr * 1.15f, -h.PulsePhase, -h.PulsePhase + Mathf.Pi * 1.4f, 24, new Color(1.0f, 0.82f, 0.28f, 0.88f), 2.2f, true);
+                        DrawCircle(hp, hr * 0.72f, new Color(0.48f, 0.10f, 0.08f, 0.92f));
+                        DrawDiamond(hp, hr * 0.48f, _timeSec * 2.5f, new Color(1.0f, 0.56f, 0.18f));
+                        DrawCenteredText(this, hp + new Vector2(0f, -hr * 1.25f), "BLAST", Math.Max(10, (int)(unit * 1.2f)), new Color(1.0f, 0.88f, 0.40f));
+                        break;
+
+                    case StageHazardKind.MarrowCrystal:
+                        BioVisualCraft.DrawSoftGlow(this, hp, hr * 2.0f, new Color(1.0f, 0.82f, 0.28f, 0.44f));
+                        BioVisualCraft.DrawSoftRing(this, hp, hr * 1.42f, new Color(1.0f, 0.94f, 0.58f, 0.68f));
+                        DrawDiamond(hp, hr * 0.95f, h.PulsePhase * 0.45f, new Color(1.0f, 0.78f, 0.24f, 0.94f));
+                        DrawDiamond(hp, hr * 0.48f, -h.PulsePhase * 0.8f, Colors.White);
+                        DrawCenteredText(this, hp + new Vector2(0f, -hr * 1.3f), "CRYSTAL", Math.Max(10, (int)(unit * 1.2f)), new Color(1.0f, 0.94f, 0.54f));
+                        break;
+                }
+            }
+        }
+
+        private void DrawSectorIntroBanner(CanvasItem ci, Rect2 frameRect, float unit)
+        {
+            if (_sim == null) return;
+            float t = _sim.StageBannerTimer;
+            float alpha = t > 2.4f ? (2.8f - t) / 0.4f : (t < 0.55f ? t / 0.55f : 1.0f);
+            alpha = Math.Clamp(alpha, 0f, 1f);
+
+            var bp = _sim.ActiveBlueprint;
+            float bw = Math.Clamp(frameRect.Size.X * 0.64f, 340f, 620f);
+            float bh = Math.Clamp(frameRect.Size.Y * 0.145f, 62f, 82f);
+            Rect2 box = new Rect2(frameRect.Position.X + (frameRect.Size.X - bw) * 0.5f, frameRect.Position.Y + 14f, bw, bh);
+
+            ci.DrawRect(box, new Color(0.02f, 0.045f, 0.10f, 0.88f * alpha), true);
+            ci.DrawRect(box, new Color(0.38f, 0.94f, 1.0f, 0.90f * alpha), false, 2.2f);
+            ci.DrawLine(box.Position, new Vector2(box.End.X, box.Position.Y), new Color(1.0f, 0.88f, 0.36f, 0.92f * alpha), 2.8f);
+
+            float cx = box.Position.X + bw * 0.5f;
+            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.28f), bp.SectorTitle, Math.Clamp((int)(unit * 2.5f), 16, 24), new Color(0.45f, 0.98f, 1.0f, alpha));
+            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.56f), $"BOSS: {bp.BossBannerSummary()}  |  {bp.GimmickTitle}", Math.Clamp((int)(unit * 1.65f), 12, 16), new Color(1.0f, 0.88f, 0.38f, alpha));
+            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.82f), bp.GimmickHint, Math.Clamp((int)(unit * 1.4f), 11, 14), new Color(0.88f, 0.95f, 1.0f, alpha * 0.92f));
         }
 
         private void DrawKillSpotlight(CanvasItem ci, Rect2 frameRect, KillInfo kill, float unit, Func<Vec2, Vector2> toScreen)
@@ -1187,6 +1356,13 @@ namespace ImmuneVector.Rendering
             // Altitude drop-shadow + silky volumetric bioluminescent under-glow (Wyrm-Morph style!)
             BioVisualCraft.DrawDropShadow(this, pos, r * 1.35f, 0.48f);
             BioVisualCraft.DrawSoftGlow(this, pos, r * 2.55f * wob, new Color(glowCol.R, glowCol.G, glowCol.B, 0.34f));
+
+            // Elite golden-crowned virus aura!
+            if (v.IsElite)
+            {
+                BioVisualCraft.DrawSoftRing(this, pos, r * 2.05f * wob, new Color(1.0f, 0.88f, 0.30f, 0.88f));
+                DrawArc(pos, r * 1.45f * wob, _timeSec * 2.2f, _timeSec * 2.2f + Mathf.Pi * 1.4f, 24, new Color(1.0f, 0.92f, 0.45f, 0.92f), 2.2f, true);
+            }
 
             // Telegraph overlays (Phage Hunter red lock-on laser, Spitter charge halo)
             if (v.Kind == VirusKind.PhageHunter && v.TelegraphTimer > 0f)

@@ -19,6 +19,50 @@ namespace ImmuneVector.Core
             _bossReachable = new bool[total];
         }
 
+        public GridPoint SelectLargestBossPocketSeed(BoardGrid board, IReadOnlyList<GridPoint> candidateSeeds)
+        {
+            if (candidateSeeds.Count == 0)
+                return new GridPoint(_width / 2, _height / 2);
+            if (candidateSeeds.Count == 1)
+                return candidateSeeds[0];
+
+            GridPoint bestSeed = candidateSeeds[0];
+            int bestSize = -1;
+
+            for (int s = 0; s < candidateSeeds.Count; s++)
+            {
+                GridPoint seed = board.FindNearestInfectedCell(candidateSeeds[s]);
+                if (!board.IsInfected(seed)) continue;
+
+                Array.Clear(_bossReachable, 0, _bossReachable.Length);
+                int head = 0;
+                int tail = 0;
+                int startIdx = board.Index(seed.X, seed.Y);
+                _bossReachable[startIdx] = true;
+                _queue[tail++] = startIdx;
+
+                while (head < tail)
+                {
+                    int curr = _queue[head++];
+                    int cx = curr % _width;
+                    int cy = curr / _width;
+                    VisitNeighbor(board, cx + 1, cy, ref tail);
+                    VisitNeighbor(board, cx - 1, cy, ref tail);
+                    VisitNeighbor(board, cx, cy + 1, ref tail);
+                    VisitNeighbor(board, cx, cy - 1, ref tail);
+                }
+
+                // Strictly > preserves candidateSeeds[0] on exact 50/50 splits.
+                if (tail > bestSize)
+                {
+                    bestSize = tail;
+                    bestSeed = seed;
+                }
+            }
+
+            return bestSeed;
+        }
+
         public CutResult ResolveCut(
             BoardGrid board,
             IReadOnlyList<GridPoint> trailCells,

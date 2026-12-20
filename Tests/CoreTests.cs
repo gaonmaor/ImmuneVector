@@ -28,6 +28,10 @@ namespace ImmuneVector.Tests
             Run("Stage 5 Cytokine Twins spawns TwinBoss and slicing severs tether", TestCytokineTwinsTetherSever);
             Run("Daily Outbreak seed & Session Export/Restore round-trip cleanly", TestDailyOutbreakAndSessionRestore);
             Run("Witch-Time Graze & Phoenix Membrane Mythic Core rescue work", TestWitchTimeAndPhoenixCore);
+            Run("Stage 6 spawns 3 bosses and isolating 1 excises it & stuns survivors", TestMultiBossThreeBossIsolation);
+            Run("Organ gimmicks: Cardiac HeartbeatPulse & Vascular ArterialCurrent work", TestOrganGimmicksHeartbeatAndCurrent);
+            Run("Stage 3 purifies MiasmaCloud & Stage 4 hijacks SynapticPylon into turret", TestHazardPurifyMiasmaAndSynapseHijack);
+            Run("MarrowCrystal forces Cauterized cut & Stage 7 enters Cycle 2 escalation", TestMarrowCrystalCauterizeAndCycleEscalation);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -469,6 +473,152 @@ namespace ImmuneVector.Tests
             grazer.Position = sim.Player.VisualPos;
             sim.Update(0.02f, new InputSnapshot());
             Assert(sim.PhoenixUsed && sim.Lives == livesBefore, "PhoenixMembrane must absorb 1 fatal trail sever without losing a life");
+        }
+
+        private static void TestMultiBossThreeBossIsolation()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 36, GridHeight = 36 }, seed: 202);
+            sim.StartNewRun();
+            sim.SetupStage(6, resetRun: false); // Stage 6 = Marrow Citadel (3 bosses!)
+
+            Assert(sim.Bosses.Count == 3, $"Stage 6 must spawn 3 bosses, got {sim.Bosses.Count}");
+            sim.Viruses.Clear();
+            sim.Phages.Clear();
+            sim.Hazards.Clear();
+
+            // Place 1 boss on the left (smaller pocket) and 2 bosses on the right (larger pocket)
+            sim.Bosses[0].Position = new Vec2(7f, 18f);
+            sim.Bosses[0].Velocity = new Vec2(0f, 0f);
+            sim.Bosses[1].Position = new Vec2(28f, 12f);
+            sim.Bosses[1].Velocity = new Vec2(0f, 0f);
+            sim.Bosses[2].Position = new Vec2(28f, 24f);
+            sim.Bosses[2].Velocity = new Vec2(0f, 0f);
+
+            // Walk left to column 12 so the left side is clearly smaller than right, then slice straight up
+            for (int i = 0; i < 40 && sim.Player.GridPos.X > 12; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left });
+
+            int scoreBefore = sim.Score;
+            for (int step = 0; step < 140 && sim.Bosses.Count == 3; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+
+            Assert(sim.Bosses.Count == 2, $"Slicing smaller pocket around 1 boss should leave 2 bosses, got {sim.Bosses.Count}");
+            Assert(sim.Score >= scoreBefore + 3500, $"Expected +3500 bonus for boss isolation, gained {sim.Score - scoreBefore}");
+            Assert(sim.Bosses[0].StunTimer > 0f && sim.Bosses[1].StunTimer > 0f, "Excising a boss must stun surviving bosses");
+        }
+
+        private static void TestOrganGimmicksHeartbeatAndCurrent()
+        {
+            // Stage 1: Cardiac HeartbeatPulse
+            var cardiac = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 41);
+            cardiac.StartNewRun();
+            cardiac.SetupStage(1, resetRun: false);
+            Assert(cardiac.ActiveBlueprint.Gimmick == OrganGimmick.HeartbeatPulse, "Stage 1 must use HeartbeatPulse gimmick");
+
+            bool sawSurge = false;
+            for (int i = 0; i < 120; i++)
+            {
+                cardiac.Update(0.05f, new InputSnapshot());
+                if (cardiac.IsHeartbeatSurge) { sawSurge = true; break; }
+            }
+            Assert(sawSurge, "Cardiac HeartbeatPulse should trigger a systolic surge within ~6s");
+
+            // Stage 2: Vascular ArterialCurrent
+            var vascular = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 42);
+            vascular.StartNewRun();
+            vascular.SetupStage(2, resetRun: false);
+            Assert(vascular.ActiveBlueprint.Gimmick == OrganGimmick.ArterialCurrent, "Stage 2 must use ArterialCurrent gimmick");
+            int dirBefore = vascular.CurrentDirX;
+
+            vascular.Boss.Position = new Vec2(28f, 6f);
+            vascular.Boss.Velocity = new Vec2(0f, 0f);
+            vascular.Phages.Clear();
+            vascular.Viruses.Clear();
+            var drifter = vascular.SpawnVirus(VirusKind.SporeMite, new Vec2(16f, 16f));
+            drifter.Velocity = new Vec2(0f, 0f);
+            float startX = drifter.Position.X;
+
+            bool reversed = false;
+            for (int i = 0; i < 200; i++)
+            {
+                vascular.Update(0.05f, new InputSnapshot());
+                if (vascular.CurrentDirX == -dirBefore) { reversed = true; break; }
+            }
+            Assert(reversed, "ArterialCurrent must reverse CurrentDirX after ~9s");
+            Assert(MathF.Abs(drifter.Position.X - startX) > 0.1f, "ArterialCurrent must drift spores horizontally");
+        }
+
+        private static void TestHazardPurifyMiasmaAndSynapseHijack()
+        {
+            // Stage 3: Enclose MiasmaCloud -> purifies & grants Enzymes
+            var pulm = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 63);
+            pulm.StartNewRun();
+            pulm.SetupStage(3, resetRun: false);
+            pulm.Bosses.RemoveRange(1, pulm.Bosses.Count - 1);
+            pulm.Boss.Position = new Vec2(26f, 16f);
+            pulm.Boss.Velocity = new Vec2(0f, 0f);
+            pulm.Viruses.Clear();
+            pulm.Phages.Clear();
+            pulm.Hazards.Clear();
+            pulm.Hazards.Add(new StageHazardEntity { Kind = StageHazardKind.MiasmaCloud, Position = new Vec2(6f, 16f), Velocity = new Vec2(0f, 0f), Radius = 3.5f });
+
+            int enzBefore = pulm.Enzymes;
+            for (int step = 0; step < 120 && pulm.Hazards.Count > 0; step++)
+                pulm.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+
+            Assert(pulm.Hazards.Count == 0, "Enclosing a MiasmaCloud must purify/remove it");
+            Assert(pulm.Enzymes > enzBefore || pulm.EnzymeGems.Count > 0, "Purifying MiasmaCloud must reward Enzymes");
+
+            // Stage 4: Enclose SynapticPylon -> hijacks into allied BioTurretEntity
+            var neural = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 64);
+            neural.StartNewRun();
+            neural.SetupStage(4, resetRun: false);
+            neural.Bosses.RemoveRange(1, neural.Bosses.Count - 1);
+            neural.Boss.Position = new Vec2(26f, 16f);
+            neural.Boss.Velocity = new Vec2(0f, 0f);
+            neural.Viruses.Clear();
+            neural.Phages.Clear();
+            neural.Hazards.Clear();
+            neural.BioNodes.Clear();
+            neural.Turrets.Clear();
+            neural.Hazards.Add(new StageHazardEntity { Kind = StageHazardKind.SynapticPylon, Position = new Vec2(6f, 16f), Velocity = new Vec2(0f, 0f), Radius = 2.8f });
+
+            for (int step = 0; step < 120 && neural.Hazards.Count > 0; step++)
+                neural.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+
+            Assert(neural.Hazards.Count == 0, "Enclosing a SynapticPylon must remove the hazard");
+            Assert(neural.Turrets.Count == 1, $"Hijacking SynapticPylon must convert it into an allied BioTurret (got {neural.Turrets.Count})");
+        }
+
+        private static void TestMarrowCrystalCauterizeAndCycleEscalation()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 76);
+            sim.StartNewRun();
+            sim.SetupStage(6, resetRun: false);
+            sim.Bosses.RemoveRange(1, sim.Bosses.Count - 1);
+            sim.Boss.Position = new Vec2(26f, 16f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Phages.Clear();
+            sim.Hazards.Clear();
+            sim.Hazards.Add(new StageHazardEntity { Kind = StageHazardKind.MarrowCrystal, Position = new Vec2(4f, 27f), Velocity = new Vec2(0f, 0f), Radius = 2.2f });
+
+            // Carve a tiny (<15%) bottom-left pocket containing the MarrowCrystal
+            for (int i = 0; i < 40 && sim.Player.GridPos.X > 6; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left });
+            for (int i = 0; i < 16 && sim.Player.GridPos.Y > 25; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            for (int i = 0; i < 30 && sim.Hazards.Count > 0; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true });
+
+            Assert(sim.Hazards.Count == 0, "MarrowCrystal should be enclosed and shattered");
+            Assert(sim.LastCut != null && sim.LastCut.IsCauterized, "Enclosing a MarrowCrystal must force permanent Cauterized tissue even on a small cut");
+
+            // Verify Cycle 2 escalation on Stage 7
+            sim.SetupStage(7, resetRun: false);
+            Assert(sim.ActiveBlueprint.Cycle == 2, $"Stage 7 must be Cycle 2, got {sim.ActiveBlueprint.Cycle}");
+            Assert(sim.Bosses.Count >= 2, $"Cycle 2 Stage 7 must escalate to 2+ bosses, got {sim.Bosses.Count}");
+            Assert(sim.Viruses.Exists(v => v.IsElite), "Cycle 2 Stage 7 must spawn Elite viruses");
         }
     }
 }

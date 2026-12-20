@@ -27,7 +27,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.6.1";
+        public const string GameVersion = "v0.7.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -201,6 +201,8 @@ namespace ImmuneVector
                     _captureQueue.Enqueue(("gameplay", $"{outDir}/02_action_viruses.png"));
                     _captureQueue.Enqueue(("cauterize", $"{outDir}/03_cauterize_cut.png"));
                     _captureQueue.Enqueue(("draft", $"{outDir}/04_mutation_draft.png"));
+                    _captureQueue.Enqueue(("pulmonary", $"{outDir}/06_stage3_pulmonary.png"));
+                    _captureQueue.Enqueue(("citadel", $"{outDir}/05_stage6_multiboss.png"));
                 }
                 else if (args[i] == "--capture-preview" && i + 1 < args.Length)
                 {
@@ -325,7 +327,8 @@ namespace ImmuneVector
                 paused: _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft,
                 fever: _sim.IsFeverActive,
                 enraged: _sim.IsBossEnraged,
-                splashActive: _splash.IsPlaying);
+                splashActive: _splash.IsPlaying,
+                stagePitch: _sim.ActiveBlueprint.MusicPitch);
 
             if (_splash.IsPlaying)
             {
@@ -535,6 +538,30 @@ namespace ImmuneVector
                 SyncModalForPhase(_sim.Phase);
                 _captureWaitFrames = 4;
             }
+            else if (mode == "pulmonary")
+            {
+                _splash.Skip();
+                StartNewGame();
+                _sim.SetupStage(3, resetRun: false);
+                _renderer.ApplySectorPalette(_sim.StageNumber);
+                for (int s = 0; s < 25; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Right });
+                for (int s = 0; s < 16; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+                _captureWaitFrames = 4;
+            }
+            else if (mode == "citadel")
+            {
+                _splash.Skip();
+                StartNewGame();
+                _sim.SetupStage(6, resetRun: false);
+                _renderer.ApplySectorPalette(_sim.StageNumber);
+                for (int s = 0; s < 18; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Left });
+                for (int s = 0; s < 14; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+                _captureWaitFrames = 4;
+            }
             else if (mode == "splash")
             {
                 _modalBackdrop.Visible = false;
@@ -653,6 +680,18 @@ namespace ImmuneVector
                         _hitstopTimer = 0.07f;
                         _audio.Play("twin_sever", -2f);
                         _input.TriggerHaptic(0.9f, 110);
+                        break;
+                    case "heartbeat_pulse":
+                        _audio.Play("heartbeat_pulse", -4f);
+                        _input.TriggerHaptic(0.35f, 45);
+                        break;
+                    case "hazard_purified":
+                        _hitstopTimer = 0.045f;
+                        _audio.Play("hazard_purified", -4f);
+                        _input.TriggerHaptic(0.60f, 75);
+                        break;
+                    case "gimmick_shift":
+                        _audio.Play("gimmick_shift", -7f);
                         break;
                     case "achievement":
                         UnlockAchievementWithToast((AchievementId)(int)ev.Value);
@@ -945,7 +984,7 @@ namespace ImmuneVector
         private void UpdateHud()
         {
             string dailyTag = _sim.ActiveSetup.IsDailyOutbreak ? "[DAILY] " : string.Empty;
-            _lblSector.Text = $"{dailyTag}{RoguelikeCatalog.OrganSectorName(_sim.StageNumber)} (STG {_sim.StageNumber})";
+            _lblSector.Text = $"{dailyTag}{_sim.ActiveBlueprint.SectorTitle}";
 
             float cleared = _sim.Board.ClearedPercent;
             float caut = _sim.Board.CauterizedPercent;
@@ -972,7 +1011,19 @@ namespace ImmuneVector
                     ? new Color(0.32f, 1.0f, 0.78f)
                     : new Color(0.60f, 0.68f, 0.75f));
 
-            var chips = new List<string>(6);
+            var chips = new List<string>(8);
+            if (_sim.Bosses.Count > 1) chips.Add($"BOSSES x{_sim.Bosses.Count}");
+            string gimmickChip = _sim.ActiveBlueprint.Gimmick switch
+            {
+                OrganGimmick.HeartbeatPulse => _sim.IsHeartbeatSurge ? "PULSE!" : "SYSTOLE",
+                OrganGimmick.ArterialCurrent => _sim.CurrentDirX >= 0f ? "FLOW >>" : "FLOW <<",
+                OrganGimmick.ToxicMiasma => "MIASMA",
+                OrganGimmick.SynapticNodes => "RELAYS",
+                OrganGimmick.MutagenVortex => "VORTEX",
+                OrganGimmick.MarrowCrystals => "CRYSTALS",
+                _ => string.Empty
+            };
+            if (!string.IsNullOrEmpty(gimmickChip)) chips.Add(gimmickChip);
             if (_sim.IsFeverActive) chips.Add($"FEVER x2 {_sim.FeverTimer:0.0}s");
             if (_sim.IsWitchTimeActive) chips.Add($"WITCH-TIME {_sim.WitchTimeTimer:0.0}s");
             if (_sim.ComboChain >= 2) chips.Add($"x{_sim.ComboChain}");

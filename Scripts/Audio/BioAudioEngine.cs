@@ -94,7 +94,7 @@ namespace ImmuneVector.Audio
             _musicAction = RegisterMusic("music_action", SynthActionMusicPcm());
         }
 
-        public void SetMusicState(bool inGameplay, bool paused, bool fever, bool enraged, bool splashActive)
+        public void SetMusicState(bool inGameplay, bool paused, bool fever, bool enraged, bool splashActive, float stagePitch = 1.0f)
         {
             if (IsWeb)
             {
@@ -110,7 +110,7 @@ namespace ImmuneVector.Audio
 
                 string desiredId = inGameplay ? "music_action" : "music_title";
                 float targetGain = paused ? 0.14f : (inGameplay ? (fever ? 0.44f : 0.34f) : 0.28f);
-                float targetPitch = !inGameplay ? 1.0f : (fever ? 1.07f : (enraged ? 1.04f : 1.0f));
+                float targetPitch = !inGameplay ? 1.0f : stagePitch * (fever ? 1.07f : (enraged ? 1.04f : 1.0f));
 
                 if (_webMusicId != desiredId)
                 {
@@ -154,7 +154,7 @@ namespace ImmuneVector.Audio
             }
 
             float targetDb = paused ? -17f : (inGameplay ? (fever ? -7.5f : -9.5f) : -11.5f);
-            float targetP = !inGameplay ? 1.0f : (fever ? 1.07f : (enraged ? 1.04f : 1.0f));
+            float targetP = !inGameplay ? 1.0f : stagePitch * (fever ? 1.07f : (enraged ? 1.04f : 1.0f));
             _musicPlayer.VolumeDb = Mathf.Lerp(_musicPlayer.VolumeDb, targetDb, 0.12f);
             _musicPlayer.PitchScale = Mathf.Lerp(_musicPlayer.PitchScale, targetP, 0.08f);
         }
@@ -211,6 +211,9 @@ namespace ImmuneVector.Audio
             RegisterClip("mythic_core", SynthArpPcm(0.64f, MythicArpFreqs, 0.40f));
             RegisterClip("twin_sever", SynthCauterizePcm(0.54f));
             RegisterClip("achievement_unlock", SynthArpPcm(0.36f, TrophyChimeFreqs, 0.36f));
+            RegisterClip("heartbeat_pulse", SynthTonePcm(0.26f, 88f, 52f, 0.44f, wave: 0));
+            RegisterClip("hazard_purified", SynthArpPcm(0.44f, BioNodeArpFreqs, 0.38f));
+            RegisterClip("gimmick_shift", SynthTonePcm(0.28f, 240f, 520f, 0.28f, wave: 1));
             RegisterClip("wolf_howl", SynthWolfHowlPcm(1.28f));
             RegisterClip("nose_plop", SynthNosePlopPcm(1.15f));
         }
