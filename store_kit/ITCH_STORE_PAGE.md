@@ -2,20 +2,20 @@
 
 ## 1. Project Settings (itch.io Dashboard)
 * **Title:** `Immune Vector`
-* **Project URL slug:** `immune-vector`
-* **Short description / tagline:** `A modern bioluminescent microscopic Volfied — carve infected organs, cauterize viral colonies, and outsmart 5 distinct virus species.`
+* **Project URL slug:** `immunue-vector` *(existing live URL: `https://gaonmaor.itch.io/immunue-vector`)*
+* **Short description / tagline:** `A modern bioluminescent roguelike Volfied — carve 8 living organs, outrun the red trail-chase line, draft 18 mutations, and battle 8 virus species & multi-bosses.`
 * **Classification:** `Games`
 * **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP & Android APK!)*
 * **Embed options (itch.io HTML5):**
   * Upload `dist/ImmuneVector_v0.10.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
-  * Viewport dimensions: `1280 × 720`, **"Click to launch in fullscreen"** (or embedded with Fullscreen button), check **"Mobile friendly"**!
-  * **SharedArrayBuffer:** Leave **UNCHECKED** (our build is single-threaded AOT WASM — works everywhere with zero header restrictions!)
+  * Viewport dimensions: `1280 × 720`, **"Mobile friendly"** checked
+  * **SharedArrayBuffer:** Leave **UNCHECKED** (single-threaded AOT WASM — works everywhere with zero header restrictions!)
 * **Release status:** `In development` *(v0.10.0)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
-* **Genre:** `Action` *(or `Arcade`)*
+* **Genre:** `Action`
 * **Tags (up to 10):** `volfied`, `qix`, `arcade`, `retro`, `action`, `roguelite`, `2d`, `godot`, `microscopic`, `controller-support`
 * **Inputs:** `Keyboard`, `Gamepad (any)`, `Touchscreen`, `Mouse`
-* **Visibility:** `Public` (or `Draft` to preview first, then `Public`)
+* **Visibility:** `Public`
 
 ---
 
@@ -23,41 +23,69 @@
 
 ### SLICE. CAUTERIZE. PURIFY THE HOST.
 
-**Immune Vector** is a modern **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** racing along the cell membrane of infected organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, and reclaim 80%+ of every slide!
+**Immune Vector** is a modern roguelike **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** across 8 living organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, outrun the blazing **red trail-chase line**, and reclaim 80%+ of every slide!
 
-*Completely free (`v0.10.0`) — featuring the **Red Trail-Chase escape mechanic**, **calm precision Direct Finger-Follow Touch**, the **Hall of Vectors Top-10 Leaderboard** (All-Time & Daily Outbreak), **automatic checkpoint saves between every level**, **8 Organ Sectors & Bosses**, **8 Virus Species**, **18 Mutations & 7 Apex Splices**, **4 Mythic Cores**, **persistent run health**, 18 hand-painted sprites, and Bio-Lab Hangar!*
+*Completely free (`v0.10.0`) — playable right in your browser (HTML5/WebAssembly), plus downloadable **Android APK** and **Windows 64-bit** builds!*
 
 ---
 
-### ✦ The Living Tug-of-War Twist
+### ✦ The Living Tug-of-War & Red Trail-Chase Twist
 * **Small Cuts (<15%)** reclaim fragile **Healing Tissue** — safe to ride on, *but* pathogens and bosses can slowly regrow into unreinforced walls.
-* **Bold Cuts (≥15%)** permanently **CAUTERIZE** territory into golden-cyan hexagonal armor, shattering nearby enemy spore bolts, cancelling boss regrowth, and stunning the Apex Pathogen Boss!
+* **Bold Cuts (≥15%)** permanently **CAUTERIZE** territory into golden-cyan hexagonal armor, shattering nearby enemy spore bolts, cancelling boss regrowth, and stunning bosses!
+* **Red Trail-Chase Line (`v0.10.0`):** When an enemy, boss, projectile, tripwire, or shock-ring touches your active cut line (away from your Nanobot body), a blazing **red chase line** ignites and races toward you! Outrun it to the safe perimeter (slam Boost/Overdrive!) to complete the cut and earn **`NARROW ESCAPE! +500`** — or get caught and hit! Direct hits on your Nanobot body still register immediately, and **Clot Shield** blocks the ignition cleanly.
 
 ---
 
-### ✦ 5 Distinct Virus Species + Apex Boss
+### ✦ 8 Living Organ Sectors, Gimmicks & Multi-Bosses (1 to 3 Bosses!)
+Stages escalate from single-boss openings into **2-boss duels** and **3-boss finales**, with Cycle 2+ Stage Mutators beyond Stage 8. Isolate any smaller boss pocket during a slice to excise that boss for **`+3,500`** bonus and stun the survivors!
+* **I. Cardiac Chamber (`SYSTOLIC PULSE`):** Rhythmic heartbeat surges accelerate viruses — slice on the beat for `+35%` score.
+* **II. Vascular Artery (`ARTERIAL CURRENT`):** Directional bloodstream currents drift spores and reverse every 9 seconds.
+* **III. Pulmonary Alveoli (`TOXIC MIASMA`):** Drifting spore clouds drain shield on contact — enclose them to purify for jackpot Enzymes.
+* **IV. Neural Cortex (`SYNAPTIC RELAYS`):** Electric relay pylons fire arc tripwires — enclose them to hijack into permanent allied **Bio-Turrets**.
+* **V. Lymphatic Nexus (`MUTAGEN VORTEX`):** Central gravity vortex bends projectiles around **Volatile Cells** that detonate when enclosed.
+* **VI. Marrow Citadel (`MARROW CRYSTALS`):** 3-Boss showdown! Enclose golden crystals to upgrade even a small cut into permanent **Cauterized** armor.
+* **VII. Hepatic Bio-Filter (`BILE TIDE`):** Sweeping acid lanes and **Bile Vents** led by the **Hepatic Hydra** (5-bolt acid fan).
+* **VIII. Renal Core (`OSMOTIC ZONES`):** Slow-field pressure wells guarded by the **Renal Colossus** (4-way prism tripwire cross).
+
+---
+
+### ✦ 8 Hand-Painted Virus Species & Elite Promotions
+Featuring **18 bespoke hand-painted bioluminescent sprites** animated with organic sway, glowing cores, and wounded heat-crack fissures:
 * **Flagella Mites:** Fast whip-tailed magenta swimmers.
-* **T4 Phage Hunters:** 6-legged lunar-lander bacteriophages that lock onto and lunge straight at your active cutting trail.
-* **Corona Spitters:** Spiked lime coronaviruses that fire glowing viral projectiles.
-* **Mitosis Amoebas:** Translucent violet jelly cells that stretch and split into two daughter viruses if left un-trapped!
-* **Necro Worms:** Segmented crimson-amber parasites that slither across the arena gnawing un-cauterized walls.
-* **Apex Pathogen Boss:** Giant tentacled super-virus that tracks your Nanobot, lunges at your trail, and enrages past 50% clearance.
+* **T4 Phage Hunters:** 6-legged bacteriophages that lock onto and lunge straight at your active cutting trail.
+* **Corona Spitters:** Spiked lime coronaviruses firing glowing viral bolts.
+* **Mitosis Amoebas:** Translucent violet jelly cells that split into two daughter cells if left un-trapped.
+* **Necro Worms:** Segmented parasites that slither across the arena gnawing un-cauterized walls.
+* **Carapace Coccus:** Armored 2 HP chitin coccus emitting telegraphed golden shock-rings.
+* **Phase Lancer:** Electric-violet plasma dart that telegraphs and warps across the slide.
+* **Brood Carrier:** Heavy 3 HP mother-sac birthing Spore Mites during the fight.
+* **Elite Promotions & Wall Phages:** Larger golden-crowned Elites carry extra HP and drop `2×` Enzymes / `2.5×` score!
 
 ---
 
-### ✦ 6 Bio-Node Power-Ups
+### ✦ Roguelike Progression, Leaderboard & Checkpoint Saves
+* **Strict Persistent Run Health:** Your HP (`HP X/5`) carries over between every level — never freely reset to 5! Renew via rare **Vital Cells**, **Stem Repair** flawless clears, or **Golden Symbiosis**.
+* **18 Mutations & 7 Apex Splices:** Draft 1 of 3 holographic prism-foil cards after every cleared slide (*Cryo-Wake*, *Micro-Cauterize*, *Witch-Time Graze*, *Phase Dash*, *Chain Lysis*, *Bio-Decoy*, *Reaper Edge*, *Static Web*, and more), and pair complementary picks to awaken 7 golden **Apex Splices**!
+* **4 Mythic Bio-Cores:** Rare golden capsules granting run-defining relics (*Phoenix Membrane*, *Mirror Nanobot*, *Singularity Pulse*, *Aegis Reactor*).
+* **Bio-Lab Hangar & Daily Outbreak:** Bank Enzymes across runs to unlock 4 Nanobot Chassis, buy permanent upgrades, toggle 4 Bio-Hazard Pacts (`+25%–100%` multipliers), earn 8 Trophies, and compete in date-seeded **Daily Outbreak** (`+30%` Enzymes).
+* **Hall of Vectors Top-10 Leaderboard & Checkpoints:** Persistent **All-Time** and **Daily Outbreak** Top-10 leaderboards plus automatic between-level checkpoint saves across Desktop, Android, and WebAssembly!
+
+---
+
+### ✦ 6 Bio-Node Power-Ups + Vital Cell
 Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upgrades:
-* **CRYO (Cryo-Stasis):** Freezes all viruses, projectiles, and regrowth.
+* **CRYO (Cryo-Stasis):** Freezes all viruses, projectiles, regrowth, and active red chases.
 * **LASR (Antibody Laser):** Auto-fires purifying bolts inward while riding safe walls.
 * **HYPR (Hyper-Scalpel):** Turbo speed + guaranteed Cauterize on your next slice.
-* **CLOT (Clot-Aegis):** Golden filament armor absorbing 1 fatal hit.
+* **CLOT (Clot-Aegis):** Golden filament armor absorbing 1 fatal hit or blocking a red trail-chase ignition.
 * **BOMB (Lysosome Purge):** Vaporizes every minor virus & projectile into bonus Enzymes.
-* **TURT (Bio-Turret):** Mounts a permanent auto-tracking turret right on the claimed tile!
+* **TURT (Bio-Turret):** Mounts a permanent auto-tracking turret right on the claimed tile.
+* **+1 HP (Vital Cell):** Renews lost run health (or grants bonus score & Enzymes at full HP).
 
 ---
 
-### ✦ Controls (Keyboard, Controller & Phone)
-* **Move (4-Way with Turn-Snap corner buffering):** `WASD / Arrows` · `D-Pad / Left Stick` · `Drag anywhere on screen / Tap frame to auto-drive`
+### ✦ Controls (Keyboard, Controller & Calm Direct Finger-Follow Touch)
+* **Move (4-Way with Turn-Snap corner buffering):** `WASD / Arrows` · `D-Pad / Left Stick` · `Drag anywhere on screen / Tap frame to auto-drive` *(updated in `v0.10.0` with a calmer deadzone, dominant-axis hysteresis & 95ms turn debounce to prevent accidental micro-movements!)*
 * **Overdrive / Cut:** `Space / Shift` · `A / RT` · `BOOST Button` *(Toggle Modern Push-to-Dive vs. Classic Hold-to-Dive in Settings or `F2`!)*
 * **Clot Pulse (Brief Filament Shield):** `E / J / Ctrl` · `X / LB` · `CLOT Button`
 * **Pause / Settings / Field Guide:** `Esc / P` · `Start` · `PAUSE`
@@ -72,7 +100,7 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 ---
 
 ### ✦ Feedback Wanted!
-*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.10.0` Red Trail-Chase & Precision Touch** release — drop a comment with your high score, build, or feedback!
+*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.10.0` Red Trail-Chase & Calm Precision Touch** release — drop a comment with your high score, build, or feedback!
 
 ---
 
@@ -83,13 +111,13 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
   * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.10.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
   * **Android (ARM64 APK):** `dist/ImmuneVector_v0.10.0.apk` *(Platform: Android)*
   * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.10.0_Win64.zip` *(Platform: Windows)*
-* **Screenshots:**
-  1. `store_kit/screenshots/01_title_menu.png`
-  2. `store_kit/screenshots/02_action_viruses.png`
-  3. `store_kit/screenshots/03_cauterize_cut.png`
-  4. `store_kit/screenshots/04_mutation_draft.png`
-  5. `store_kit/screenshots/05_stage6_multiboss.png`
-  6. `store_kit/screenshots/06_stage3_pulmonary.png`
-  7. `store_kit/screenshots/07_stage7_hepatic.png`
-  8. `store_kit/screenshots/08_stage8_renal.png`
-  9. `store_kit/screenshots/09_leaderboard.png`
+* **Fresh `v0.10.0` Screenshots (`store_kit/screenshots/`):**
+  1. `01_title_menu.png` — Title menu (`v0.10.0`)
+  2. `02_action_viruses.png` — Cardiac Chamber action & cutting filament
+  3. `03_cauterize_cut.png` — Permanent Cauterize armor wave & Fever mode
+  4. `04_mutation_draft.png` — Holographic prism-foil Mutation Lab draft
+  5. `05_stage6_multiboss.png` — Marrow Citadel 3-boss arena & Mythic Core
+  6. `06_stage3_pulmonary.png` — Pulmonary Alveoli & Toxic Miasma
+  7. `07_stage7_hepatic.png` — Hepatic Bio-Filter, Hepatic Hydra & Bile Vents
+  8. `08_stage8_renal.png` — Renal Core, Renal Colossus & Osmotic Zones
+  9. `09_leaderboard.png` — Hall of Vectors Top-10 Leaderboard
