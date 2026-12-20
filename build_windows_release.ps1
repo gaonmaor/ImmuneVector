@@ -51,6 +51,12 @@ if (-not (Test-Path "$StageDir\data_ImmuneVector_windows_x86_64\ImmuneVector.dll
 }
 
 Write-Host "[3/3] Packaging standalone ZIP for itch.io..." -ForegroundColor Cyan
+$DataDir = "$StageDir\data_ImmuneVector_windows_x86_64"
+if (Test-Path $DataDir) {
+    Get-ChildItem -Path $DataDir -Filter "*.pdb" -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    $DumpExe = Join-Path $DataDir "createdump.exe"
+    if (Test-Path $DumpExe) { Remove-Item $DumpExe -Force -ErrorAction SilentlyContinue }
+}
 $ZipVer = "$ProjectDir\dist\ImmuneVector_${VerSuffix}_Win64.zip"
 $ZipLatest = "$ProjectDir\dist\ImmuneVector_Win64.zip"
 if (Test-Path $ZipVer) { Remove-Item $ZipVer -Force }
@@ -59,5 +65,6 @@ if (Test-Path $ZipLatest) { Remove-Item $ZipLatest -Force }
 Compress-Archive -Path "$StageDir\*" -DestinationPath $ZipVer -CompressionLevel Optimal
 Copy-Item $ZipVer $ZipLatest -Force
 
-$sizeMb = [Math]::Round((Get-Item $ZipVer).Length / 1MB, 2)
-Write-Host "SUCCESS! Built: $ZipVer ($sizeMb MB)" -ForegroundColor Green
+$sizeBytes = (Get-Item $ZipVer).Length
+$sizeMb = [Math]::Round($sizeBytes / 1MB, 2)
+Write-Host "SUCCESS! Built: $ZipVer ($sizeMb MiB / $sizeBytes bytes)" -ForegroundColor Green

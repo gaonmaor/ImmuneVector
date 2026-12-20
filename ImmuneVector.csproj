@@ -18,9 +18,27 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease' And '$(RuntimeIdentifier)' == 'win-x64'">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <_EnableConsumingManagedCodeFromNativeHosting>true</_EnableConsumingManagedCodeFromNativeHosting>
+  </PropertyGroup>
   <ItemGroup>
     <TrimmerRootAssembly Include="ImmuneVector" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'ExportRelease' And '$(RuntimeIdentifier)' == 'win-x64'">
+    <TrimmerRootAssembly Include="GodotSharp" />
+  </ItemGroup>
+  <Target Name="EnableGodotNativeHosting" BeforeTargets="GenerateRuntimeConfigurationFiles;PrepareForILLink" Condition="'$(Configuration)' == 'ExportRelease' And '$(RuntimeIdentifier)' == 'win-x64'">
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Remove="System.Runtime.InteropServices.EnableConsumingManagedCodeFromNativeHosting" />
+      <RuntimeHostConfigurationOption Include="System.Runtime.InteropServices.EnableConsumingManagedCodeFromNativeHosting" Value="true" Trim="true" />
+    </ItemGroup>
+  </Target>
   <ItemGroup Condition="'$(TwoDogWeb)' == 'true'">
     <PackageReference Include="2dog.godotsharp" Version="$(TwoDogVersion)" />
   </ItemGroup>
