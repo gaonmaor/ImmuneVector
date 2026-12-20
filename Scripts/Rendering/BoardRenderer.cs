@@ -102,6 +102,7 @@ namespace ImmuneVector.Rendering
                 Centered = false,
                 Texture = _maskTexture,
                 Material = _boardMaterial,
+                TextureFilter = TextureFilterEnum.Nearest,
                 ZIndex = -1,
                 ShowBehindParent = true
             };
@@ -611,6 +612,18 @@ namespace ImmuneVector.Rendering
                 DrawCircle(gp, gr * 1.6f, new Color(1.0f, 0.85f, 0.26f, 0.26f));
                 DrawDiamond(gp, gr, _timeSec * 6.5f + g.Age * 4f, new Color(1.0f, 0.88f, 0.32f));
                 DrawCircle(gp, gr * 0.42f, Colors.White);
+            }
+
+            // Tapped Frame Waypoint Target Ring (when auto-driving along the frame!)
+            if (_sim.Player.FrameTarget.HasValue && !_sim.Player.IsCutting)
+            {
+                GridPoint ft = _sim.Player.FrameTarget.Value;
+                Vector2 wp = ToScreen(new Vec2(ft.X + 0.5f, ft.Y + 0.5f));
+                float wpPulse = 1f + 0.22f * MathF.Sin(_timeSec * 12f);
+                float wr = unit * 2.15f * wpPulse;
+                DrawCircle(wp, wr * 1.25f, new Color(0.32f, 0.96f, 1.0f, 0.18f));
+                DrawArc(wp, wr, 0f, Mathf.Tau, 28, new Color(0.45f, 0.98f, 1.0f, 0.95f), 2.4f, true);
+                DrawCircle(wp, unit * 0.55f, Colors.White);
             }
 
             // Player Nanobot Scalpel

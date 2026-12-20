@@ -39,6 +39,7 @@ namespace ImmuneVector.InputSystem
         private bool _confirmQueued;
         private bool _backQueued;
         private bool _toggleDiveModeQueued;
+        private bool _toggleFullscreenQueued;
 
         private const float StickDeadzone = 0.28f;
         private const float StickHysteresis = 0.14f;
@@ -150,6 +151,13 @@ namespace ImmuneVector.InputSystem
             return v;
         }
 
+        public bool ConsumeToggleFullscreenPressed()
+        {
+            bool v = _toggleFullscreenQueued;
+            _toggleFullscreenQueued = false;
+            return v;
+        }
+
         public void TriggerHaptic(float intensity, int durationMs)
         {
             if (!HapticsEnabled) return;
@@ -171,9 +179,9 @@ namespace ImmuneVector.InputSystem
             string diveLabel = diveMode == DiveMode.ModernPushToDive ? "Boost" : "Cut";
             return ActiveScheme switch
             {
-                ActiveInputScheme.Gamepad => $"D-PAD/STICK Move  ·  A/RT {diveLabel}  ·  X/LB Clot  ·  START Pause",
-                ActiveInputScheme.Touch => $"PAD Move  ·  BOOST {diveLabel}  ·  CLOT Shield",
-                _ => $"WASD Move  ·  SPACE {diveLabel}  ·  E Clot  ·  ESC Pause"
+                ActiveInputScheme.Gamepad => $"D-PAD/STICK Move  |  A/RT {diveLabel}  |  X/LB Clot  |  START Pause",
+                ActiveInputScheme.Touch => $"DRAG ANYWHERE Move  |  TAP FRAME Drive  |  2ND FINGER {diveLabel}",
+                _ => $"WASD Move  |  SPACE {diveLabel}  |  E Clot  |  CLICK FRAME Drive  |  F11 Full"
             };
         }
 
@@ -224,6 +232,9 @@ namespace ImmuneVector.InputSystem
                     break;
                 case Key.F2:
                     if (key.Pressed) _toggleDiveModeQueued = true;
+                    break;
+                case Key.F11:
+                    if (key.Pressed) _toggleFullscreenQueued = true;
                     break;
             }
         }

@@ -25,8 +25,9 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.3.0";
+        public const string GameVersion = "v0.4.0";
         public const string StudioName = "Wonky Wolf Games";
+        private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
 
         private GameSimulation _sim = null!;
         private TriInputRouter _input = null!;
@@ -53,6 +54,7 @@ namespace ImmuneVector
         private Label _lblClot = null!;
         private Label _lblBuffs = null!;
         private Label _lblPrompt = null!;
+        private Button _btnFullscreen = null!;
         private Button _btnPause = null!;
 
         // Branded Modal (sleek, low-text!)
@@ -78,7 +80,7 @@ namespace ImmuneVector
         private Button _btnSfx = null!;
         private Button _btnDiveMode = null!;
         private Button _btnTouchMode = null!;
-        private Button _btnTouchSteer = null!;
+        private Button _btnFullscreenSetting = null!;
         private Button _btnHaptics = null!;
         private Button _btnSettingsBack = null!;
 
@@ -108,6 +110,11 @@ namespace ImmuneVector
 
         public override void _Ready()
         {
+            if (IsWeb)
+            {
+                // Unlock native browser requestAnimationFrame pacing (smooth 60/120Hz with zero stutter)
+                Engine.MaxFps = 0;
+            }
             _fontBold = GD.Load<Font>("res://Assets/Fonts/Rajdhani-Bold.ttf") ?? ThemeDB.FallbackFont;
             _fontSemi = GD.Load<Font>("res://Assets/Fonts/Rajdhani-SemiBold.ttf") ?? ThemeDB.FallbackFont;
             _studioIconTex = GD.Load<Texture2D>("res://Assets/Sprites/ui/wonky_wolf_logo.png");
@@ -212,6 +219,9 @@ namespace ImmuneVector
 
             if (_input.ConsumeToggleDiveModePressed())
                 ToggleDiveMode();
+
+            if (_input.ConsumeToggleFullscreenPressed())
+                ToggleFullscreen();
 
             if (_input.ConsumePausePressed())
             {
@@ -491,14 +501,6 @@ namespace ImmuneVector
             UpdateResponsiveLayout();
         }
 
-        private void ToggleTouchSteeringMode()
-        {
-            _touchDeck.SteeringMode = _touchDeck.SteeringMode == TouchSteeringMode.CardinalPad
-                ? TouchSteeringMode.SwipeTrackpad
-                : TouchSteeringMode.CardinalPad;
-            RefreshSettingsButtonLabels();
-        }
-
         private void ToggleMusic()
         {
             _audio.MusicMuted = !_audio.MusicMuted;
@@ -517,13 +519,28 @@ namespace ImmuneVector
             RefreshSettingsButtonLabels();
         }
 
-        private bool ShouldShowTouchDeck(Vector2 viewportSize)
+        private void ToggleFullscreen()
+        {
+            if (IsWeb)
+            {
+                JavaScriptBridge.Eval("window.__ivToggleFullscreen && window.__ivToggleFullscreen();");
+                return;
+            }
+            var mode = DisplayServer.WindowGetMode();
+            DisplayServer.WindowSetMode(
+                mode == DisplayServer.WindowMode.Fullscreen || mode == DisplayServer.WindowMode.ExclusiveFullscreen
+                    ? DisplayServer.WindowMode.Windowed
+                    : DisplayServer.WindowMode.Fullscreen);
+            RefreshSettingsButtonLabels();
+        }
+
+        private bool ShouldShowTouchPills(Vector2 viewportSize)
         {
             return _touchVisibility switch
             {
                 TouchDeckVisibilityMode.AlwaysOn => true,
                 TouchDeckVisibilityMode.Off => false,
-                _ => _input.IsTouchPlatform || viewportSize.Y > viewportSize.X * 1.15f
+                _ => _input.IsTouchPlatform || _input.ActiveScheme == ActiveInputScheme.Touch || viewportSize.Y > viewportSize.X * 1.15f
             };
         }
 
@@ -533,28 +550,30 @@ namespace ImmuneVector
             if (vp.X <= 1f || vp.Y <= 1f) return;
 
             bool isPortrait = vp.Y > vp.X;
-            bool showTouch = ShouldShowTouchDeck(vp);
-            _touchDeck.Visible = showTouch;
+            bool showPills = ShouldShowTouchPills(vp);
 
-            float topBarHeight = isPortrait ? 72f : 62f;
-            float promptHeight = showTouch ? 0f : 26f;
-            float touchHeight = showTouch ? (isPortrait ? Math.Clamp(vp.Y * 0.24f, 165f, 240f) : Math.Clamp(vp.Y * 0.27f, 150f, 200f)) : 0f;
+            // Sleek, minimized HUD bar & zero bottom arrow pad -> maximum playfield size on EVERY platform!
+            float topBarHeight = isPortrait ? 56f : 48f;
+            float promptHeight = showPills ? 18f : 22f;
 
             _topHudBar.Position = Vector2.Zero;
             _topHudBar.Size = new Vector2(vp.X, topBarHeight);
 
-            _touchDeck.Position = new Vector2(0f, vp.Y - touchHeight);
-            _touchDeck.Size = new Vector2(vp.X, touchHeight);
+            // Fullscreen transparent direct-touch overlay (active during gameplay only)
+            _touchDeck.Visible = _sim.Phase == SimPhase.Playing && !_splash.IsPlaying;
+            _touchDeck.ShowActionPills = showPills;
+            _touchDeck.Position = Vector2.Zero;
+            _touchDeck.Size = vp;
 
-            _lblPrompt.Visible = !showTouch;
-            _lblPrompt.Position = new Vector2(12f, vp.Y - promptHeight);
-            _lblPrompt.Size = new Vector2(vp.X - 24f, promptHeight);
+            _lblPrompt.Visible = true;
+            _lblPrompt.Position = new Vector2(8f, vp.Y - promptHeight);
+            _lblPrompt.Size = new Vector2(vp.X - 16f, promptHeight);
 
-            // Maximum clean centered microscope slide (no bulky side text walls!)
-            float padX = isPortrait ? 10f : 24f;
-            float padY = 10f;
+            // Maximize the 6:5 microscope slide edge-to-edge inside available viewport
+            float padX = isPortrait ? 6f : 12f;
+            float padY = 5f;
             float availW = MathF.Max(120f, vp.X - padX * 2f);
-            float availH = MathF.Max(120f, vp.Y - topBarHeight - touchHeight - promptHeight - padY * 2f);
+            float availH = MathF.Max(120f, vp.Y - topBarHeight - promptHeight - padY * 2f);
 
             float targetAspect = (float)_sim.Board.Width / _sim.Board.Height;
             float arenaW = availW;
@@ -567,7 +586,9 @@ namespace ImmuneVector
 
             float arenaX = (vp.X - arenaW) * 0.5f;
             float arenaY = topBarHeight + padY + (availH - arenaH) * 0.5f;
-            _renderer.SetArenaRect(new Rect2(arenaX, arenaY, arenaW, arenaH));
+            var arenaRect = new Rect2(arenaX, arenaY, arenaW, arenaH);
+            _renderer.SetArenaRect(arenaRect);
+            _touchDeck.ConfigureArena(arenaRect, topBarHeight, _sim.Board);
 
             _modalBackdrop.Position = Vector2.Zero;
             _modalBackdrop.Size = vp;
@@ -643,6 +664,7 @@ namespace ImmuneVector
             bool showModal = phase != SimPhase.Playing && !_splash.IsPlaying;
             _modalBackdrop.Visible = showModal;
             _btnPause.Visible = phase == SimPhase.Playing && !_splash.IsPlaying;
+            _touchDeck.Visible = phase == SimPhase.Playing && !_splash.IsPlaying;
 
             if (!showModal) return;
 
@@ -733,13 +755,11 @@ namespace ImmuneVector
                 : "Cut Mode: HOLD BUTTON";
             _btnTouchMode.Text = _touchVisibility switch
             {
-                TouchDeckVisibilityMode.Auto => "Touch Pad: AUTO",
-                TouchDeckVisibilityMode.AlwaysOn => "Touch Pad: ON",
-                _ => "Touch Pad: OFF"
+                TouchDeckVisibilityMode.Auto => "Touch Pills (CLOT/BOOST): AUTO",
+                TouchDeckVisibilityMode.AlwaysOn => "Touch Pills (CLOT/BOOST): ON",
+                _ => "Touch Pills (CLOT/BOOST): OFF"
             };
-            _btnTouchSteer.Text = _touchDeck.SteeringMode == TouchSteeringMode.CardinalPad
-                ? "Touch Style: 4-WAY PAD"
-                : "Touch Style: SWIPE";
+            _btnFullscreenSetting.Text = IsWeb ? "Toggle Fullscreen (Web)" : "Toggle Fullscreen (F11)";
             _btnHaptics.Text = _input.HapticsEnabled ? "Haptics: ON" : "Haptics: OFF";
         }
 
@@ -798,8 +818,13 @@ namespace ImmuneVector
             midCol.AddChild(_lblBuffs);
             topHBox.AddChild(midCol);
 
-            _btnPause = CreateGlassButton("PAUSE", 38);
-            _btnPause.CustomMinimumSize = new Vector2(82, 38);
+            _btnFullscreen = CreateGlassButton("FULL", 34);
+            _btnFullscreen.CustomMinimumSize = new Vector2(68, 34);
+            _btnFullscreen.Pressed += ToggleFullscreen;
+            topHBox.AddChild(_btnFullscreen);
+
+            _btnPause = CreateGlassButton("PAUSE", 34);
+            _btnPause.CustomMinimumSize = new Vector2(76, 34);
             _btnPause.Pressed += () => _input.QueuePauseFromUi();
             topHBox.AddChild(_btnPause);
 
@@ -810,6 +835,14 @@ namespace ImmuneVector
 
             _touchDeck = new TouchDeck();
             _touchDeck.OnTouchTurn += _ => _input.TriggerHaptic(0.14f, 12);
+            _touchDeck.OnFrameTapped += target =>
+            {
+                if (_sim.Phase == SimPhase.Playing && !_sim.Player.IsCutting)
+                {
+                    _sim.Player.SetFrameTarget(target, _sim.Board);
+                    _audio.Play("turn_snap", -14f, 1.15f);
+                }
+            };
             _rootUi.AddChild(_touchDeck);
 
             BuildBrandedModal();
@@ -938,8 +971,8 @@ namespace ImmuneVector
             _btnDiveMode.Pressed += ToggleDiveMode;
             _btnTouchMode = CreateGlassButton(string.Empty, 40);
             _btnTouchMode.Pressed += CycleTouchDeckVisibility;
-            _btnTouchSteer = CreateGlassButton(string.Empty, 40);
-            _btnTouchSteer.Pressed += ToggleTouchSteeringMode;
+            _btnFullscreenSetting = CreateGlassButton(string.Empty, 40);
+            _btnFullscreenSetting.Pressed += ToggleFullscreen;
             _btnHaptics = CreateGlassButton(string.Empty, 40);
             _btnHaptics.Pressed += ToggleHaptics;
             _btnSettingsBack = CreateGlassButton("BACK", 44, primary: true);
@@ -948,7 +981,7 @@ namespace ImmuneVector
             _pageSettings.AddChild(audioRow);
             _pageSettings.AddChild(_btnDiveMode);
             _pageSettings.AddChild(_btnTouchMode);
-            _pageSettings.AddChild(_btnTouchSteer);
+            _pageSettings.AddChild(_btnFullscreenSetting);
             _pageSettings.AddChild(_btnHaptics);
             _pageSettings.AddChild(_btnSettingsBack);
 

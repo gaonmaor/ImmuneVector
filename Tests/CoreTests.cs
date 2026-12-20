@@ -21,6 +21,7 @@ namespace ImmuneVector.Tests
             Run("AntibodyLaser, LysosomeBomb, and BioTurret Bio-Nodes work", TestNewBioNodes);
             Run("Trail hit enters HitFreeze Kill-Spotlight naming exact killer", TestHitFreezeKillSpotlight);
             Run("Mega cut triggers Fever x2 and spawns magnetic Enzyme gems", TestFeverAndEnzymeGems);
+            Run("Frame-tap waypoint drives Nanobot around perimeter corners and yields to manual input", TestFrameTapAutopilot);
             Run("Reclaiming >=80% triggers StageClear", TestStageClearThreshold);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -294,6 +295,31 @@ namespace ImmuneVector.Tests
 
             Assert(sim.EnzymeGems.Count == 0, "Magnetic Enzyme Gems should fly into the Nanobot and be collected");
             Assert(sim.Enzymes > startEnzymes, "Collecting magnetic Enzyme Gems must increase Enzymes");
+        }
+
+        private static void TestFrameTapAutopilot()
+        {
+            var cfg = new GameConfig { GridWidth = 24, GridHeight = 24 };
+            var board = new BoardGrid(24, 24);
+            var player = new PlayerController();
+            player.Reset(board, cfg); // starts at (12, 23)
+
+            // Tap the right frame at (23, 10) -> must drive right to corner (23, 23) then up to (23, 10)
+            var target = new GridPoint(23, 10);
+            player.SetFrameTarget(target, board);
+            Assert(player.FrameTarget == target, "FrameTarget should snap cleanly to perimeter cell");
+
+            for (int i = 0; i < 80 && player.GridPos != target; i++)
+                player.Step(0.025f, new InputSnapshot(), board, cfg, out _, out _, out _);
+
+            Assert(player.GridPos == target, $"Expected Nanobot to reach tapped frame cell {target}, reached {player.GridPos}");
+            Assert(player.FrameTarget == null, "FrameTarget must clear upon arrival");
+
+            // Set another frame target, then verify manual input cancels it immediately!
+            player.SetFrameTarget(new GridPoint(0, 0), board);
+            Assert(player.FrameTarget.HasValue, "New FrameTarget should be active");
+            player.Step(0.025f, new InputSnapshot { MoveDir = CardinalDir.Down }, board, cfg, out _, out _, out _);
+            Assert(player.FrameTarget == null, "Manual finger/key input must immediately override FrameTarget");
         }
 
         private static void TestStageClearThreshold()

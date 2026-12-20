@@ -5,41 +5,60 @@ using ImmuneVector.Core;
 namespace ImmuneVector.InputSystem
 {
     /// <summary>
-    /// Dedicated bioluminescent touch thumb-deck supporting both 4-Way Cardinal Pad
-    /// and Swipe Trackpad steering with simultaneous Overdrive & Clot Pulse multi-touch.
-    /// Designed to sit cleanly below the microscope slide in portrait phone layout
-    /// or in safe side margins in landscape touch mode without ever blocking playfield corners.
+    /// Direct Finger-Follow & Frame-Tap touch controller (zero directional arrow buttons!).
+    /// - Drag anywhere on the screen: the Nanobot immediately follows your finger's movement direction.
+    /// - Press/tap on the arena frame (or any walkable perimeter edge): the Nanobot auto-drives around
+    ///   the frame to that exact point!
+    /// - Optional sleek floating corner pills (CLOT / BOOST) on touch devices take zero layout space
+    ///   from the maximized arena; holding a 2nd finger anywhere also engages Overdrive Boost.
     /// </summary>
     public partial class TouchDeck : Control
     {
-        public TouchSteeringMode SteeringMode { get; set; } = TouchSteeringMode.CardinalPad;
+        public bool ShowActionPills { get; set; }
         public CardinalDir CurrentDir { get; private set; } = CardinalDir.None;
         public bool OverdriveHeld { get; private set; }
 
         private int _moveTouchId = -1;
-        private int _overdriveTouchId = -1;
+        private int _boostTouchId = -1;
         private int _abilityTouchId = -1;
-        private Vector2 _swipeAnchor;
+        private Vector2 _touchStartPos;
+        private Vector2 _dragAnchorPos;
+        private Vector2 _fingerPos;
+        private bool _hasDragged;
+        private bool _isDraggingNow;
         private bool _abilityJustPressed;
         private float _abilityCooldownRatio;
         private bool _abilityActive;
         private DiveMode _diveMode = DiveMode.ModernPushToDive;
 
-        private Rect2 _padRect;
-        private Vector2 _padCenter;
-        private float _padRadius;
-        private Vector2 _overdriveCenter;
-        private float _overdriveRadius;
+        private Rect2 _arenaRect;
+        private float _topHudHeight = 54f;
+        private BoardGrid? _board;
+        private Vector2 _boostCenter;
+        private float _boostRadius = 32f;
         private Vector2 _abilityCenter;
-        private float _abilityRadius;
+        private float _abilityRadius = 30f;
         private Font _labelFont = ThemeDB.FallbackFont;
 
+        private const float DragActivatePx = 12f;
+        private const float DragFollowTrailPx = 10f;
+        private const float FrameTapMarginPx = 46f;
+
         public event Action<CardinalDir>? OnTouchTurn;
+        public event Action<GridPoint>? OnFrameTapped;
 
         public override void _Ready()
         {
             MouseFilter = MouseFilterEnum.Ignore;
             _labelFont = GD.Load<Font>("res://Assets/Fonts/Rajdhani-Bold.ttf") ?? ThemeDB.FallbackFont;
+        }
+
+        public void ConfigureArena(Rect2 arenaRect, float topHudHeight, BoardGrid board)
+        {
+            _arenaRect = arenaRect;
+            _topHudHeight = topHudHeight;
+            _board = board;
+            UpdatePillGeometry();
         }
 
         public void SyncState(float abilityCooldownRatio, bool abilityActive, DiveMode diveMode)
@@ -60,10 +79,12 @@ namespace ImmuneVector.InputSystem
         public void ResetTouches()
         {
             _moveTouchId = -1;
-            _overdriveTouchId = -1;
+            _boostTouchId = -1;
             _abilityTouchId = -1;
             CurrentDir = CardinalDir.None;
             OverdriveHeld = false;
+            _hasDragged = false;
+            _isDraggingNow = false;
             _abilityJustPressed = false;
             QueueRedraw();
         }
@@ -71,31 +92,25 @@ namespace ImmuneVector.InputSystem
         public override void _Notification(int what)
         {
             if (what == NotificationResized)
-                UpdateLayoutGeometry();
+                UpdatePillGeometry();
         }
 
-        private void UpdateLayoutGeometry()
+        private void UpdatePillGeometry()
         {
             Vector2 sz = Size;
             if (sz.X <= 1f || sz.Y <= 1f) return;
 
-            bool wideDeck = sz.X > sz.Y * 2.1f;
-            float baseScale = wideDeck ? MathF.Min(sz.Y * 0.42f, 92f) : MathF.Min(sz.Y * 0.36f, sz.X * 0.22f);
-            _padRadius = Math.Clamp(baseScale, 52f, 96f);
-            _padCenter = new Vector2(_padRadius + 28f, sz.Y * 0.52f);
-            _padRect = new Rect2(_padCenter - new Vector2(_padRadius * 1.45f, _padRadius * 1.45f), new Vector2(_padRadius * 2.9f, _padRadius * 2.9f));
-
-            _overdriveRadius = _padRadius * 0.68f;
-            _abilityRadius = _padRadius * 0.54f;
-
-            _overdriveCenter = new Vector2(sz.X - _overdriveRadius - 28f, sz.Y * 0.58f);
-            _abilityCenter = new Vector2(_overdriveCenter.X - _overdriveRadius * 1.55f, sz.Y * 0.36f);
+            float minDim = MathF.Min(sz.X, sz.Y);
+            _boostRadius = Math.Clamp(minDim * 0.055f, 28f, 40f);
+            _abilityRadius = _boostRadius * 0.92f;
+            float pad = 18f;
+            _boostCenter = new Vector2(sz.X - _boostRadius - pad, sz.Y - _boostRadius - pad);
+            _abilityCenter = new Vector2(_boostCenter.X - _boostRadius * 2.35f, _boostCenter.Y);
         }
 
         public override void _Input(InputEvent @event)
         {
             if (!Visible) return;
-            UpdateLayoutGeometry();
 
             if (@event is InputEventScreenTouch touch)
             {
@@ -107,21 +122,26 @@ namespace ImmuneVector.InputSystem
                 Vector2 local = GetGlobalTransformWithCanvas().AffineInverse() * drag.Position;
                 HandleDrag(drag.Index, local);
             }
+            else if (@event is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left && mb.Pressed)
+            {
+                // Also let desktop/browser mouse users click the frame to drive straight to that point!
+                Vector2 local = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
+                if (local.Y > _topHudHeight + 4f && TryPickFrameTarget(local, out GridPoint target))
+                {
+                    OnFrameTapped?.Invoke(target);
+                }
+            }
         }
 
         private void HandleTouch(int id, Vector2 pos, bool pressed)
         {
             if (pressed)
             {
-                if (_overdriveTouchId == -1 && pos.DistanceTo(_overdriveCenter) <= _overdriveRadius * 1.25f)
-                {
-                    _overdriveTouchId = id;
-                    OverdriveHeld = true;
-                    QueueRedraw();
+                // Ignore touches on the top HUD bar (Pause / Fullscreen buttons live there)
+                if (pos.Y <= _topHudHeight + 2f)
                     return;
-                }
 
-                if (_abilityTouchId == -1 && pos.DistanceTo(_abilityCenter) <= _abilityRadius * 1.3f)
+                if (ShowActionPills && _abilityTouchId == -1 && pos.DistanceTo(_abilityCenter) <= _abilityRadius * 1.35f)
                 {
                     _abilityTouchId = id;
                     _abilityJustPressed = true;
@@ -129,14 +149,36 @@ namespace ImmuneVector.InputSystem
                     return;
                 }
 
-                if (_moveTouchId == -1 && (_padRect.HasPoint(pos) || (pos.Y >= 0f && pos.X < Size.X * 0.52f)))
+                if (ShowActionPills && _boostTouchId == -1 && pos.DistanceTo(_boostCenter) <= _boostRadius * 1.35f)
+                {
+                    _boostTouchId = id;
+                    OverdriveHeld = true;
+                    QueueRedraw();
+                    return;
+                }
+
+                if (_moveTouchId == -1)
                 {
                     _moveTouchId = id;
-                    _swipeAnchor = pos;
-                    if (SteeringMode == TouchSteeringMode.CardinalPad)
+                    _touchStartPos = pos;
+                    _dragAnchorPos = pos;
+                    _fingerPos = pos;
+                    _hasDragged = false;
+                    _isDraggingNow = false;
+                    CurrentDir = CardinalDir.None;
+
+                    // Immediate frame-tap response: pressing directly on the frame starts driving there right away!
+                    if (TryPickFrameTarget(pos, out GridPoint target))
                     {
-                        UpdateDirectionFromOffset(pos - _padCenter, _padRadius * 0.22f);
+                        OnFrameTapped?.Invoke(target);
                     }
+                    QueueRedraw();
+                }
+                else if (_boostTouchId == -1)
+                {
+                    // Holding a second finger anywhere on the screen smoothly engages Overdrive Boost!
+                    _boostTouchId = id;
+                    OverdriveHeld = true;
                     QueueRedraw();
                 }
             }
@@ -144,13 +186,19 @@ namespace ImmuneVector.InputSystem
             {
                 if (id == _moveTouchId)
                 {
+                    if (!_hasDragged && TryPickFrameTarget(pos, out GridPoint target))
+                    {
+                        OnFrameTapped?.Invoke(target);
+                    }
                     _moveTouchId = -1;
                     CurrentDir = CardinalDir.None;
+                    _hasDragged = false;
+                    _isDraggingNow = false;
                     QueueRedraw();
                 }
-                else if (id == _overdriveTouchId)
+                else if (id == _boostTouchId)
                 {
-                    _overdriveTouchId = -1;
+                    _boostTouchId = -1;
                     OverdriveHeld = false;
                     QueueRedraw();
                 }
@@ -165,108 +213,117 @@ namespace ImmuneVector.InputSystem
         private void HandleDrag(int id, Vector2 pos)
         {
             if (id != _moveTouchId) return;
+            _fingerPos = pos;
 
-            if (SteeringMode == TouchSteeringMode.CardinalPad)
+            Vector2 delta = pos - _dragAnchorPos;
+            float dist = delta.Length();
+            if (dist >= DragActivatePx)
             {
-                UpdateDirectionFromOffset(pos - _padCenter, _padRadius * 0.20f);
-            }
-            else
-            {
-                Vector2 delta = pos - _swipeAnchor;
-                if (delta.Length() >= 22f)
+                _hasDragged = true;
+                _isDraggingNow = true;
+
+                CardinalDir next = MathF.Abs(delta.X) >= MathF.Abs(delta.Y)
+                    ? (delta.X >= 0f ? CardinalDir.Right : CardinalDir.Left)
+                    : (delta.Y >= 0f ? CardinalDir.Down : CardinalDir.Up);
+
+                if (next != CurrentDir)
                 {
-                    UpdateDirectionFromOffset(delta, 12f);
-                    _swipeAnchor = pos;
+                    CurrentDir = next;
+                    OnTouchTurn?.Invoke(next);
                 }
-            }
 
-            QueueRedraw();
+                // Pull anchor smoothly behind finger so instant 90° turns need only a tiny ~12px motion!
+                _dragAnchorPos = pos - delta.Normalized() * DragFollowTrailPx;
+                QueueRedraw();
+            }
         }
 
-        private void UpdateDirectionFromOffset(Vector2 offset, float deadzone)
+        private bool TryPickFrameTarget(Vector2 screenPos, out GridPoint target)
         {
-            if (offset.Length() < deadzone)
+            target = default;
+            if (_board == null || _arenaRect.Size.X <= 1f || _arenaRect.Size.Y <= 1f)
+                return false;
+
+            // Check distance to the outer frame rectangle
+            Rect2 outerExpanded = _arenaRect.Grow(FrameTapMarginPx);
+            if (!outerExpanded.HasPoint(screenPos))
+                return false;
+
+            float fx = (screenPos.X - _arenaRect.Position.X) / _arenaRect.Size.X * _board.Width;
+            float fy = (screenPos.Y - _arenaRect.Position.Y) / _arenaRect.Size.Y * _board.Height;
+            int gx = Math.Clamp((int)MathF.Floor(fx), 0, _board.Width - 1);
+            int gy = Math.Clamp((int)MathF.Floor(fy), 0, _board.Height - 1);
+
+            GridPoint candidate = new GridPoint(gx, gy);
+            GridPoint nearestPerim = _board.FindNearestPerimeterCell(candidate);
+
+            // Convert nearest perimeter cell back to screen pixels to verify the tap was actually on/near the frame!
+            float cellW = _arenaRect.Size.X / _board.Width;
+            float cellH = _arenaRect.Size.Y / _board.Height;
+            Vector2 perimScreen = _arenaRect.Position + new Vector2((nearestPerim.X + 0.5f) * cellW, (nearestPerim.Y + 0.5f) * cellH);
+
+            bool tappedOutsideBorder = !_arenaRect.HasPoint(screenPos);
+            if (tappedOutsideBorder || screenPos.DistanceTo(perimScreen) <= FrameTapMarginPx)
             {
-                if (SteeringMode == TouchSteeringMode.CardinalPad)
-                    CurrentDir = CardinalDir.None;
-                return;
+                target = nearestPerim;
+                return true;
             }
 
-            CardinalDir next = MathF.Abs(offset.X) >= MathF.Abs(offset.Y)
-                ? (offset.X >= 0f ? CardinalDir.Right : CardinalDir.Left)
-                : (offset.Y >= 0f ? CardinalDir.Down : CardinalDir.Up);
-
-            if (next != CurrentDir)
-            {
-                CurrentDir = next;
-                OnTouchTurn?.Invoke(next);
-            }
+            return false;
         }
 
         public override void _Draw()
         {
-            UpdateLayoutGeometry();
-            if (_padRadius <= 1f) return;
+            UpdatePillGeometry();
 
-            // Subtle dark-field glass deck backdrop
-            DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.02f, 0.04f, 0.08f, 0.86f), true);
-            DrawLine(new Vector2(0, 0), new Vector2(Size.X, 0), new Color(0.16f, 0.62f, 0.78f, 0.45f), 2f);
+            // Subtle bioluminescent fingertip indicator while actively finger-dragging
+            if (_isDraggingNow && CurrentDir != CardinalDir.None)
+            {
+                Color glow = OverdriveHeld
+                    ? new Color(1.0f, 0.86f, 0.30f, 0.55f)
+                    : new Color(0.36f, 0.96f, 1.0f, 0.45f);
+                DrawArc(_fingerPos, 24f, 0f, Mathf.Tau, 28, glow, 2.2f, true);
+                Vector2 dirVec = CurrentDir switch
+                {
+                    CardinalDir.Up => new Vector2(0, -1),
+                    CardinalDir.Down => new Vector2(0, 1),
+                    CardinalDir.Left => new Vector2(-1, 0),
+                    CardinalDir.Right => new Vector2(1, 0),
+                    _ => Vector2.Zero
+                };
+                DrawLine(_fingerPos, _fingerPos + dirVec * 32f, glow, 3.0f, true);
+            }
 
-            // Left 4-Way Cardinal Pad
-            DrawCircle(_padCenter, _padRadius, new Color(0.05f, 0.11f, 0.19f, 0.85f));
-            DrawArc(_padCenter, _padRadius, 0f, Mathf.Tau, 48, new Color(0.22f, 0.82f, 0.94f, 0.55f), 2.5f, true);
-            DrawArc(_padCenter, _padRadius * 0.34f, 0f, Mathf.Tau, 24, new Color(0.22f, 0.82f, 0.94f, 0.28f), 1.5f, true);
+            if (!ShowActionPills) return;
 
-            DrawPadArrow(_padCenter + new Vector2(0, -_padRadius * 0.64f), 0f, CurrentDir == CardinalDir.Up);
-            DrawPadArrow(_padCenter + new Vector2(0, _padRadius * 0.64f), Mathf.Pi, CurrentDir == CardinalDir.Down);
-            DrawPadArrow(_padCenter + new Vector2(-_padRadius * 0.64f, 0), -Mathf.Pi * 0.5f, CurrentDir == CardinalDir.Left);
-            DrawPadArrow(_padCenter + new Vector2(_padRadius * 0.64f, 0), Mathf.Pi * 0.5f, CurrentDir == CardinalDir.Right);
-
-            // Right Overdrive / Cut Button
+            // Sleek translucent bottom-right BOOST & CLOT pills (zero layout space stolen from arena!)
             Color boostFill = OverdriveHeld
-                ? new Color(0.98f, 0.72f, 0.16f, 0.48f)
-                : new Color(0.08f, 0.16f, 0.24f, 0.86f);
+                ? new Color(1.0f, 0.78f, 0.18f, 0.46f)
+                : new Color(0.05f, 0.12f, 0.20f, 0.62f);
             Color boostRing = OverdriveHeld
-                ? new Color(1.0f, 0.88f, 0.32f, 0.98f)
-                : new Color(0.95f, 0.68f, 0.22f, 0.72f);
-            DrawCircle(_overdriveCenter, _overdriveRadius, boostFill);
-            DrawArc(_overdriveCenter, _overdriveRadius, 0f, Mathf.Tau, 40, boostRing, 3f, true);
-            string boostText = _diveMode == DiveMode.ModernPushToDive ? "BOOST" : "CUT";
-            DrawCenteredLabel(_overdriveCenter, boostText, 15, Colors.White);
+                ? new Color(1.0f, 0.90f, 0.36f, 0.95f)
+                : new Color(0.95f, 0.72f, 0.26f, 0.68f);
+            DrawCircle(_boostCenter, _boostRadius, boostFill);
+            DrawArc(_boostCenter, _boostRadius, 0f, Mathf.Tau, 32, boostRing, 2.4f, true);
+            DrawCenteredLabel(_boostCenter, _diveMode == DiveMode.ModernPushToDive ? "BOOST" : "CUT", 12, Colors.White);
 
-            // Secondary Clot Pulse Ability Button
             bool ready = _abilityCooldownRatio <= 0.01f;
             Color pulseFill = _abilityActive
-                ? new Color(0.22f, 0.96f, 0.76f, 0.52f)
+                ? new Color(0.24f, 0.96f, 0.78f, 0.48f)
                 : ready
-                    ? new Color(0.07f, 0.22f, 0.28f, 0.88f)
-                    : new Color(0.05f, 0.08f, 0.12f, 0.75f);
+                    ? new Color(0.05f, 0.18f, 0.24f, 0.66f)
+                    : new Color(0.04f, 0.07f, 0.12f, 0.52f);
             Color pulseRing = ready || _abilityActive
-                ? new Color(0.24f, 0.96f, 0.82f, 0.92f)
-                : new Color(0.32f, 0.44f, 0.52f, 0.45f);
+                ? new Color(0.28f, 0.98f, 0.84f, 0.88f)
+                : new Color(0.36f, 0.48f, 0.56f, 0.40f);
             DrawCircle(_abilityCenter, _abilityRadius, pulseFill);
-            DrawArc(_abilityCenter, _abilityRadius, 0f, Mathf.Tau, 36, pulseRing, 2.5f, true);
+            DrawArc(_abilityCenter, _abilityRadius, 0f, Mathf.Tau, 32, pulseRing, 2.2f, true);
             if (!ready)
             {
                 float sweep = Mathf.Tau * (1f - _abilityCooldownRatio);
-                DrawArc(_abilityCenter, _abilityRadius - 4f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + sweep, 32, new Color(0.24f, 0.96f, 0.82f, 0.75f), 3f, true);
+                DrawArc(_abilityCenter, _abilityRadius - 3.5f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + sweep, 28, new Color(0.28f, 0.98f, 0.84f, 0.72f), 2.5f, true);
             }
-            DrawCenteredLabel(_abilityCenter, "CLOT", 13, ready ? Colors.White : new Color(0.7f, 0.78f, 0.84f, 0.7f));
-        }
-
-        private void DrawPadArrow(Vector2 center, float rotation, bool active)
-        {
-            float s = _padRadius * 0.18f;
-            Vector2[] pts =
-            {
-                center + new Vector2(0, -s).Rotated(rotation),
-                center + new Vector2(s * 0.95f, s * 0.75f).Rotated(rotation),
-                center + new Vector2(-s * 0.95f, s * 0.75f).Rotated(rotation)
-            };
-            Color col = active
-                ? new Color(0.45f, 1.0f, 0.96f, 1.0f)
-                : new Color(0.42f, 0.72f, 0.86f, 0.50f);
-            DrawColoredPolygon(pts, col);
+            DrawCenteredLabel(_abilityCenter, "CLOT", 12, ready ? Colors.White : new Color(0.7f, 0.78f, 0.84f, 0.68f));
         }
 
         private void DrawCenteredLabel(Vector2 center, string text, int size, Color color)

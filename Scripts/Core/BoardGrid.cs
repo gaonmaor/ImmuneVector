@@ -267,5 +267,57 @@ namespace ImmuneVector.Core
             _bfsVisited[idx] = true;
             _bfsQueue[tail++] = idx;
         }
+
+        /// <summary>
+        /// Computes the exact shortest-path cardinal step along walkable perimeter cells from start toward target.
+        /// Runs a fast zero-alloc reverse BFS from target to start strictly over perimeter cells.
+        /// </summary>
+        public CardinalDir GetNextPerimeterStepToward(GridPoint start, GridPoint target)
+        {
+            if (start == target || !InBounds(start) || !InBounds(target))
+                return CardinalDir.None;
+            if (!IsPerimeter(target))
+                target = FindNearestPerimeterCell(target);
+            if (start == target)
+                return CardinalDir.None;
+
+            Array.Clear(_bfsVisited, 0, _bfsVisited.Length);
+            int head = 0;
+            int tail = 0;
+            int targetIdx = Index(target.X, target.Y);
+            int startIdx = Index(start.X, start.Y);
+            _bfsVisited[targetIdx] = true;
+            _bfsQueue[tail++] = targetIdx;
+
+            while (head < tail)
+            {
+                int curr = _bfsQueue[head++];
+                int cx = curr % Width;
+                int cy = curr / Width;
+
+                // If any orthogonal neighbor of curr is start, stepping from start -> curr is an optimal first step!
+                if (cx + 1 == start.X && cy == start.Y) return CardinalDir.Left;
+                if (cx - 1 == start.X && cy == start.Y) return CardinalDir.Right;
+                if (cx == start.X && cy + 1 == start.Y) return CardinalDir.Up;
+                if (cx == start.X && cy - 1 == start.Y) return CardinalDir.Down;
+
+                TryEnqueuePerimeter(cx + 1, cy, startIdx, ref tail);
+                TryEnqueuePerimeter(cx - 1, cy, startIdx, ref tail);
+                TryEnqueuePerimeter(cx, cy + 1, startIdx, ref tail);
+                TryEnqueuePerimeter(cx, cy - 1, startIdx, ref tail);
+            }
+
+            return CardinalDir.None;
+        }
+
+        private void TryEnqueuePerimeter(int x, int y, int startIdx, ref int tail)
+        {
+            if (!InBounds(x, y)) return;
+            int idx = Index(x, y);
+            if (_bfsVisited[idx]) return;
+            if (!_perimeter[idx] && idx != startIdx) return;
+            _bfsVisited[idx] = true;
+            _bfsQueue[tail++] = idx;
+        }
     }
 }

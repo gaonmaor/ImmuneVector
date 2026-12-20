@@ -21,6 +21,7 @@ namespace ImmuneVector.Core
         public bool HasClotAegis { get; private set; }
         public float IdleWhileCuttingSec { get; private set; }
         public GridPoint TrailOrigin { get; private set; }
+        public GridPoint? FrameTarget { get; private set; }
 
         public List<GridPoint> TrailCells { get; } = new List<GridPoint>(512);
 
@@ -50,6 +51,7 @@ namespace ImmuneVector.Core
             LaserFireCooldown = 0f;
             HasClotAegis = false;
             IdleWhileCuttingSec = 0f;
+            FrameTarget = null;
             _bufferedDir = CardinalDir.None;
             _bufferTimer = 0f;
             _stepAccumulator = 0f;
@@ -65,6 +67,7 @@ namespace ImmuneVector.Core
             VisualPos = new Vec2(GridPos.X + 0.5f, GridPos.Y + 0.5f);
             IsCutting = false;
             IdleWhileCuttingSec = 0f;
+            FrameTarget = null;
             ActiveMoveDir = CardinalDir.None;
             _bufferedDir = CardinalDir.None;
             _bufferTimer = 0f;
@@ -88,6 +91,25 @@ namespace ImmuneVector.Core
         public void GrantHyperScalpel(float durationSec) => HyperScalpelTimer = MathF.Max(HyperScalpelTimer, durationSec);
         public void GrantAntibodyLaser(float durationSec) => AntibodyLaserTimer = MathF.Max(AntibodyLaserTimer, durationSec);
         public void GrantClotAegis() => HasClotAegis = true;
+
+        public void SetFrameTarget(GridPoint target, BoardGrid board)
+        {
+            if (IsCutting) return;
+            GridPoint snapped = board.FindNearestPerimeterCell(target);
+            if (snapped == GridPos)
+            {
+                FrameTarget = null;
+                return;
+            }
+            FrameTarget = snapped;
+            _bufferedDir = CardinalDir.None;
+            _bufferTimer = 0f;
+        }
+
+        public void ClearFrameTarget()
+        {
+            FrameTarget = null;
+        }
 
         public bool TryFireAntibodyLaser(float dt)
         {
@@ -162,6 +184,8 @@ namespace ImmuneVector.Core
 
             if (input.MoveDir != CardinalDir.None)
             {
+                // Manual steering immediately overrides any tapped frame waypoint!
+                FrameTarget = null;
                 _bufferedDir = input.MoveDir;
                 _bufferTimer = config.TurnSnapWindowSec;
             }
@@ -170,6 +194,9 @@ namespace ImmuneVector.Core
                 _bufferTimer = MathF.Max(0f, _bufferTimer - dt);
                 if (_bufferTimer <= 0f) _bufferedDir = CardinalDir.None;
             }
+
+            if (IsCutting)
+                FrameTarget = null;
 
             IsOverdriveActive = IsCutting && (input.OverdriveHeld || HyperScalpelTimer > 0f);
 
@@ -226,6 +253,8 @@ namespace ImmuneVector.Core
                     else if (board.IsPerimeter(next))
                     {
                         GridPos = next;
+                        if (FrameTarget.HasValue && GridPos == FrameTarget.Value)
+                            FrameTarget = null;
                         movedAnyStep = true;
                     }
                 }
@@ -292,6 +321,20 @@ namespace ImmuneVector.Core
                 CanStepInDirection(ActiveMoveDir, input.OverdriveHeld, board, config))
             {
                 return ActiveMoveDir;
+            }
+
+            // Priority 4: Auto-drive smoothly along the safe perimeter toward tapped FrameTarget!
+            if (!IsCutting && FrameTarget.HasValue)
+            {
+                if (GridPos == FrameTarget.Value)
+                {
+                    FrameTarget = null;
+                    return CardinalDir.None;
+                }
+                CardinalDir autoDir = board.GetNextPerimeterStepToward(GridPos, FrameTarget.Value);
+                if (autoDir != CardinalDir.None && board.IsPerimeter(GridPos.Step(autoDir)))
+                    return autoDir;
+                FrameTarget = null;
             }
 
             return CardinalDir.None;
