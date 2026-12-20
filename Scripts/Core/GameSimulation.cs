@@ -44,7 +44,14 @@ namespace ImmuneVector.Core
         public List<DraftOption> PendingDraftOptions { get; } = new List<DraftOption>(3);
 
         public const int MaxLives = 5;
+        public const float PlayerBodyRadius = 1.10f;
+        public const float TrailHalfWidth = 0.45f;
+        public const float WallPhageCollisionRadius = 1.85f;
         public int RunMaxLives { get; private set; } = MaxLives;
+
+        public static float GetBossCollisionRadius(BossEntity boss) => boss.Radius * 1.18f;
+        public static float GetVirusCollisionRadius(VirusEntity v) => v.Radius * 1.12f;
+        public static float GetProjectileCollisionRadius(VirusProjectile p) => p.Radius * 1.35f;
         public SimPhase Phase { get; private set; } = SimPhase.Title;
         public int StageNumber { get; private set; } = 1;
         public int Lives { get; private set; } = MaxLives;
@@ -1453,8 +1460,8 @@ namespace ImmuneVector.Core
             {
                 var v = Viruses[i];
                 float d = MathF.Sqrt(Vec2.DistanceSquared(Player.VisualPos, v.Position));
-                float hitR = v.Radius * 0.68f;
-                if (d > hitR + 0.5f && d <= hitR + 4.4f)
+                float hitR = GetVirusCollisionRadius(v) + PlayerBodyRadius;
+                if (d > hitR + 0.15f && d <= hitR + 4.2f)
                 {
                     TriggerGraze(Player.VisualPos);
                     return;
@@ -1464,8 +1471,8 @@ namespace ImmuneVector.Core
             for (int b = 0; b < Bosses.Count; b++)
             {
                 float bd = MathF.Sqrt(Vec2.DistanceSquared(Player.VisualPos, Bosses[b].Position));
-                float bossHit = Bosses[b].Radius * 0.70f;
-                if (bd > bossHit + 0.6f && bd <= bossHit + 5.2f)
+                float bossHit = GetBossCollisionRadius(Bosses[b]) + PlayerBodyRadius;
+                if (bd > bossHit + 0.25f && bd <= bossHit + 5.0f)
                 {
                     TriggerGraze(Player.VisualPos);
                     return;
@@ -1542,11 +1549,11 @@ namespace ImmuneVector.Core
             Vec2 bestTrail = default;
 
             for (int b = 0; b < Bosses.Count; b++)
-                CheckThreatSource(Bosses[b].Position, Bosses[b].Radius * 0.72f, ref bestDist, ref bestSource, ref bestTrail);
+                CheckThreatSource(Bosses[b].Position, GetBossCollisionRadius(Bosses[b]), ref bestDist, ref bestSource, ref bestTrail);
             for (int i = 0; i < Viruses.Count; i++)
-                CheckThreatSource(Viruses[i].Position, Viruses[i].Radius * 0.68f, ref bestDist, ref bestSource, ref bestTrail);
+                CheckThreatSource(Viruses[i].Position, GetVirusCollisionRadius(Viruses[i]), ref bestDist, ref bestSource, ref bestTrail);
             for (int i = 0; i < Projectiles.Count; i++)
-                CheckThreatSource(Projectiles[i].Position, Projectiles[i].Radius, ref bestDist, ref bestSource, ref bestTrail);
+                CheckThreatSource(Projectiles[i].Position, GetProjectileCollisionRadius(Projectiles[i]), ref bestDist, ref bestSource, ref bestTrail);
 
             if (bestDist < warnRadius)
             {
@@ -2308,7 +2315,7 @@ namespace ImmuneVector.Core
                 for (int v = Viruses.Count - 1; v >= 0; v--)
                 {
                     var virus = Viruses[v];
-                    float r = virus.Radius + b.Radius;
+                    float r = GetVirusCollisionRadius(virus) + b.Radius;
                     if (Vec2.DistanceSquared(b.Position, virus.Position) <= r * r)
                     {
                         virus.Hp--;
@@ -2354,7 +2361,7 @@ namespace ImmuneVector.Core
 
                 for (int bs = 0; bs < Bosses.Count; bs++)
                 {
-                    float br = Bosses[bs].Radius + b.Radius;
+                    float br = GetBossCollisionRadius(Bosses[bs]) + b.Radius;
                     if (Vec2.DistanceSquared(b.Position, Bosses[bs].Position) <= br * br)
                     {
                         Bosses[bs].StunTimer = MathF.Max(Bosses[bs].StunTimer, 0.35f);
@@ -2708,12 +2715,12 @@ namespace ImmuneVector.Core
                 boss.SquishTimer = MathF.Max(0f, boss.SquishTimer - dt);
 
             Vec2 prevVel = boss.Velocity;
-            MoveAndBounceInInfected(ref boss.Position, ref boss.Velocity, boss.Radius * 0.78f, bdt);
+            MoveAndBounceInInfected(ref boss.Position, ref boss.Velocity, boss.Radius * 1.05f, bdt);
             if (MathF.Sign(prevVel.X) != MathF.Sign(boss.Velocity.X) || MathF.Sign(prevVel.Y) != MathF.Sign(boss.Velocity.Y))
                 boss.SquishTimer = 0.24f;
 
-            // Forgiving hitbox (0.70x visual radius) + body vs trail-chase reporting!
-            if (Player.IsCutting && TryHitTrailOrPlayer(boss.Position, boss.Radius * 0.70f, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
+            // Size-aware hitbox matching full painted boss body + body vs trail-chase reporting!
+            if (Player.IsCutting && TryHitTrailOrPlayer(boss.Position, GetBossCollisionRadius(boss), out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
             {
                 string bName = RoguelikeCatalog.BossName(boss.Kind);
                 HandleTrailOrPlayerImpact(
@@ -2761,18 +2768,20 @@ namespace ImmuneVector.Core
 
         private bool TryHitSegmentWithTrail(Vec2 a, Vec2 b, float radius, out Vec2 hitPt, out bool hitPlayerBody, out int hitTrailIndex)
         {
-            float rSq = radius * radius;
-            if (PointToSegmentDistSq(Player.VisualPos, a, b) <= rSq)
+            float bodyR = radius + PlayerBodyRadius;
+            if (PointToSegmentDistSq(Player.VisualPos, a, b) <= bodyR * bodyR)
             {
                 hitPt = Player.VisualPos;
                 hitPlayerBody = true;
                 hitTrailIndex = -1;
                 return true;
             }
+            float trailR = radius + TrailHalfWidth;
+            float trailRSq = trailR * trailR;
             for (int i = Player.TrailCells.Count - 1; i >= 0; i--)
             {
                 Vec2 p = new Vec2(Player.TrailCells[i].X + 0.5f, Player.TrailCells[i].Y + 0.5f);
-                if (PointToSegmentDistSq(p, a, b) <= rSq)
+                if (PointToSegmentDistSq(p, a, b) <= trailRSq)
                 {
                     hitPt = p;
                     hitPlayerBody = false;
@@ -3001,7 +3010,7 @@ namespace ImmuneVector.Core
                         break;
                 }
 
-                MoveAndBounceInInfected(ref v.Position, ref v.Velocity, v.Radius * 0.72f, vdt);
+                MoveAndBounceInInfected(ref v.Position, ref v.Velocity, v.Radius * 1.0f, vdt);
 
                 // Smoothly drag articulated trailing body segments for NecroCreeper
                 if (v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 0)
@@ -3019,7 +3028,7 @@ namespace ImmuneVector.Core
                     }
                 }
 
-                if (Player.IsCutting && TryHitTrailOrPlayer(v.Position, v.Radius * 0.68f, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
+                if (Player.IsCutting && TryHitTrailOrPlayer(v.Position, GetVirusCollisionRadius(v), out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
                 {
                     string displayName = GetVirusDisplayName(v.Kind);
                     HandleTrailOrPlayerImpact(
@@ -3031,6 +3040,28 @@ namespace ImmuneVector.Core
                         impactPos: impactPos,
                         killerPos: v.Position);
                     return;
+                }
+
+                // Trailing NecroCreeper worm body segments collide according to their drawn size!
+                if (Player.IsCutting && v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 1)
+                {
+                    for (int s = 1; s < v.BodySegments.Count; s++)
+                    {
+                        float segR = v.Radius * MathF.Max(0.42f, 0.86f - s * 0.12f);
+                        if (TryHitTrailOrPlayer(v.BodySegments[s], segR, out Vec2 segImpact, out bool segHitBody, out int segTrailIdx))
+                        {
+                            string displayName = GetVirusDisplayName(v.Kind);
+                            HandleTrailOrPlayerImpact(
+                                hitPlayerBody: segHitBody,
+                                hitTrailIndex: segTrailIdx,
+                                killerName: displayName,
+                                causeSummary: $"SEVERED: {displayName}",
+                                counterTip: "Avoid the entire Necro Worm body!",
+                                impactPos: segImpact,
+                                killerPos: v.BodySegments[s]);
+                            return;
+                        }
+                    }
                 }
             }
         }
@@ -3111,7 +3142,8 @@ namespace ImmuneVector.Core
                     continue;
                 }
 
-                if (Player.IsCutting && TryHitTrailOrPlayer(p.Position, p.Radius + 0.45f, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
+                float projR = GetProjectileCollisionRadius(p);
+                if (Player.IsCutting && TryHitTrailOrPlayer(p.Position, projR, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
                 {
                     Vec2 projPos = p.Position;
                     bool fromBoss = p.FromBoss;
@@ -3136,7 +3168,8 @@ namespace ImmuneVector.Core
                 }
 
                 float dSq = Vec2.DistanceSquared(p.Position, Player.VisualPos);
-                if (!Player.IsCutting && dSq <= (p.Radius + 1.1f) * (p.Radius + 1.1f))
+                float perimHitR = projR + PlayerBodyRadius;
+                if (!Player.IsCutting && dSq <= perimHitR * perimHitR)
                 {
                     Vec2 projPos = p.Position;
                     Projectiles.RemoveAt(i);
@@ -3207,7 +3240,8 @@ namespace ImmuneVector.Core
 
                 float dx = phage.VisualPos.X - Player.VisualPos.X;
                 float dy = phage.VisualPos.Y - Player.VisualPos.Y;
-                if (dx * dx + dy * dy <= 2.35f)
+                float phageHitR = WallPhageCollisionRadius + PlayerBodyRadius;
+                if (dx * dx + dy * dy <= phageHitR * phageHitR)
                 {
                     if (!Player.IsCutting && Player.DrainPerimeterShield(34f))
                     {
@@ -3270,16 +3304,20 @@ namespace ImmuneVector.Core
 
         private void MoveAndBounceInInfected(ref Vec2 pos, ref Vec2 vel, float radius, float dt)
         {
+            // Anti-wedge guard: if a fresh cut just squeezed a safe wall inside the enemy's full body,
+            // temporarily use a smaller bounce radius so the enemy can glide clear instead of vibrating in place.
+            float effectiveR = HitsSafeWall(pos.X, pos.Y, radius) ? MathF.Min(radius * 0.45f, 1.4f) : radius;
+
             float nextX = pos.X + vel.X * dt;
             float nextY = pos.Y + vel.Y * dt;
 
-            if (HitsSafeWall(nextX, pos.Y, radius))
+            if (HitsSafeWall(nextX, pos.Y, effectiveR))
             {
                 vel = new Vec2(-vel.X, vel.Y);
                 nextX = pos.X;
             }
 
-            if (HitsSafeWall(nextX, nextY, radius))
+            if (HitsSafeWall(nextX, nextY, effectiveR))
             {
                 vel = new Vec2(vel.X, -vel.Y);
                 nextY = pos.Y;
@@ -3302,28 +3340,35 @@ namespace ImmuneVector.Core
 
         private bool HitsSafeWall(float x, float y, float radius)
         {
-            int minX = Math.Clamp((int)MathF.Floor(x - radius * 0.7f), 0, Board.Width - 1);
-            int maxX = Math.Clamp((int)MathF.Floor(x + radius * 0.7f), 0, Board.Width - 1);
-            int minY = Math.Clamp((int)MathF.Floor(y - radius * 0.7f), 0, Board.Height - 1);
-            int maxY = Math.Clamp((int)MathF.Floor(y + radius * 0.7f), 0, Board.Height - 1);
+            int span = (int)MathF.Ceiling(radius);
+            int minX = Math.Clamp((int)MathF.Floor(x) - span, 0, Board.Width - 1);
+            int maxX = Math.Clamp((int)MathF.Floor(x) + span, 0, Board.Width - 1);
+            int minY = Math.Clamp((int)MathF.Floor(y) - span, 0, Board.Height - 1);
+            int maxY = Math.Clamp((int)MathF.Floor(y) + span, 0, Board.Height - 1);
+            float rSq = radius * radius;
 
             for (int gy = minY; gy <= maxY; gy++)
             {
                 for (int gx = minX; gx <= maxX; gx++)
                 {
-                    if (Board.IsSafe(gx, gy))
+                    if (!Board.IsSafe(gx, gy)) continue;
+                    float closestX = Math.Clamp(x, gx, gx + 1f);
+                    float closestY = Math.Clamp(y, gy, gy + 1f);
+                    float dx = x - closestX;
+                    float dy = y - closestY;
+                    if (dx * dx + dy * dy <= rSq)
                         return true;
                 }
             }
             return false;
         }
 
-        private bool TryHitTrailOrPlayer(Vec2 center, float hitRadius, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex)
+        private bool TryHitTrailOrPlayer(Vec2 center, float enemyRadius, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex)
         {
-            float rSq = hitRadius * hitRadius;
+            float bodyR = enemyRadius + PlayerBodyRadius;
             float pdx = center.X - Player.VisualPos.X;
             float pdy = center.Y - Player.VisualPos.Y;
-            if (pdx * pdx + pdy * pdy <= rSq)
+            if (pdx * pdx + pdy * pdy <= bodyR * bodyR)
             {
                 impactPos = Player.VisualPos;
                 hitPlayerBody = true;
@@ -3331,13 +3376,15 @@ namespace ImmuneVector.Core
                 return true;
             }
 
+            float trailR = enemyRadius + TrailHalfWidth;
+            float trailRSq = trailR * trailR;
             var trail = Player.TrailCells;
             for (int i = trail.Count - 1; i >= 0; i--)
             {
                 Vec2 tp = new Vec2(trail[i].X + 0.5f, trail[i].Y + 0.5f);
                 float dx = center.X - tp.X;
                 float dy = center.Y - tp.Y;
-                if (dx * dx + dy * dy <= rSq)
+                if (dx * dx + dy * dy <= trailRSq)
                 {
                     impactPos = tp;
                     hitPlayerBody = false;

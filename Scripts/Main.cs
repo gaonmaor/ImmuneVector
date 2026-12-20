@@ -28,7 +28,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.10.0";
+        public const string GameVersion = "v0.10.1";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");

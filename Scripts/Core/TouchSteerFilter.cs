@@ -4,8 +4,8 @@ namespace ImmuneVector.Core
 {
     /// <summary>
     /// Calm, hysteresis-stabilized Direct Finger-Follow steering filter for touch controls.
-    /// Prevents tiny resting-thumb jitters, diagonal wobbles, and rapid 1-cell zig-zags
-    /// while keeping intentional straight swipes and 90-degree turns crisp and responsive.
+    /// Prevents tiny resting-thumb jitters, diagonal wobbles, curved-thumb drift, and rapid
+    /// 1-cell zig-zags while keeping intentional swipes and crisp 90-degree turns responsive.
     /// </summary>
     public sealed class TouchSteerFilter
     {
@@ -15,22 +15,26 @@ namespace ImmuneVector.Core
         public bool HasDragged { get; private set; }
         public bool IsDragging { get; private set; }
         public float TurnCooldownRemaining { get; private set; }
-        public float ViewportMinDim { get; private set; } = 720f;
+        public float ViewportMinDim { get; private set; } = 680f;
 
-        public float Scale => Math.Clamp(ViewportMinDim / 720f, 0.85f, 1.35f);
-        public float InitialDeadzonePx => 28f * Scale;
-        public float TurnThresholdPx => 30f * Scale;
-        public float SameDirTrailPx => 14f * Scale;
-        public const float InitialAxisDominance = 1.25f;
-        public const float TurnAxisDominance = 1.45f;
-        public const float TurnCooldownSec = 0.095f;
+        private Vec2 _prevPos;
 
-        public void BeginTouch(Vec2 pos, float viewportMinDim = 720f)
+        public float Scale => Math.Clamp(ViewportMinDim / 680f, 1.0f, 1.45f);
+        public float InitialDeadzonePx => 46f * Scale;
+        public float TurnThresholdPx => 52f * Scale;
+        public float SameDirTrailPx => 18f * Scale;
+        public const float InitialAxisDominance = 1.45f;
+        public const float TurnAxisDominance = 1.70f;
+        public const float TurnCooldownSec = 0.16f;
+        public const float MicroNoisePx = 2.5f;
+
+        public void BeginTouch(Vec2 pos, float viewportMinDim = 680f)
         {
-            ViewportMinDim = viewportMinDim > 1f ? viewportMinDim : 720f;
+            ViewportMinDim = viewportMinDim > 1f ? viewportMinDim : 680f;
             CurrentDir = CardinalDir.None;
             AnchorPos = pos;
             FingerPos = pos;
+            _prevPos = pos;
             HasDragged = false;
             IsDragging = false;
             TurnCooldownRemaining = 0f;
@@ -58,6 +62,12 @@ namespace ImmuneVector.Core
         public bool UpdateDrag(Vec2 pos, out CardinalDir turnedTo)
         {
             turnedTo = CardinalDir.None;
+
+            Vec2 step = pos - _prevPos;
+            if (step.Length < MicroNoisePx)
+                return false;
+
+            _prevPos = pos;
             FingerPos = pos;
 
             Vec2 delta = pos - AnchorPos;
@@ -73,8 +83,8 @@ namespace ImmuneVector.Core
                 float major = MathF.Max(ax, ay);
                 float minor = MathF.Min(ax, ay);
 
-                // Ignore ambiguous ~45-degree micro-wobbles unless the finger dragged well past the deadzone.
-                if (major < minor * InitialAxisDominance && dist < InitialDeadzonePx * 1.45f)
+                // Ignore ambiguous ~45-degree micro-wobbles unless dragged well past the deadzone.
+                if (major < minor * InitialAxisDominance && dist < InitialDeadzonePx * 1.55f)
                     return false;
 
                 CardinalDir next = ax >= ay
@@ -91,15 +101,22 @@ namespace ImmuneVector.Core
             }
 
             // Moving along an already-active cardinal direction:
-            // advance the anchor ONLY along the forward axis so lateral thumb drift never accumulates silently.
+            // When the finger keeps moving forward faster than sideways (even along a natural
+            // curved thumb arc), re-center the perpendicular anchor so slight drift never
+            // accumulates into an accidental 90-degree turn.
             Vec2 fwd = DirToVec(CurrentDir);
+            float stepFwd = step.X * fwd.X + step.Y * fwd.Y;
+            float stepPerp = (step - fwd * stepFwd).Length;
+
             float forwardProj = delta.X * fwd.X + delta.Y * fwd.Y;
             Vec2 perpVec = delta - fwd * forwardProj;
-            float perpAbs = perpVec.Length;
 
-            if (forwardProj > SameDirTrailPx && perpAbs < TurnThresholdPx)
+            if (stepFwd > 0f && stepFwd >= stepPerp * 1.15f)
             {
-                AnchorPos += fwd * (forwardProj - SameDirTrailPx);
+                float newFwdProj = MathF.Min(forwardProj, SameDirTrailPx);
+                AnchorPos = forwardProj > SameDirTrailPx
+                    ? pos - fwd * newFwdProj
+                    : AnchorPos + perpVec;
             }
 
             if (TurnCooldownRemaining > 0f)
@@ -119,7 +136,7 @@ namespace ImmuneVector.Core
                 return false;
 
             bool farEnough = tMajor >= TurnThresholdPx;
-            bool clearAxis = tMajor >= tMinor * TurnAxisDominance || tMajor >= TurnThresholdPx * 1.55f;
+            bool clearAxis = tMajor >= tMinor * TurnAxisDominance || tMajor >= TurnThresholdPx * 1.65f;
             if (!farEnough || !clearAxis)
                 return false;
 

@@ -226,7 +226,6 @@ namespace ImmuneVector.InputSystem
             {
                 OnTouchTurn?.Invoke(turnedTo);
             }
-            QueueRedraw();
         }
 
         private bool TryPickFrameTarget(Vector2 screenPos, out GridPoint target)
@@ -266,35 +265,6 @@ namespace ImmuneVector.InputSystem
         public override void _Draw()
         {
             UpdatePillGeometry();
-
-            // Subtle bioluminescent fingertip deadzone ring & steering arrow while touching
-            if (_moveTouchId != -1)
-            {
-                Vector2 anchor = new Vector2(_steer.AnchorPos.X, _steer.AnchorPos.Y);
-                float dzRadius = _steer.CurrentDir == CardinalDir.None ? _steer.InitialDeadzonePx : _steer.TurnThresholdPx;
-                Color ringGlow = OverdriveHeld
-                    ? new Color(1.0f, 0.86f, 0.30f, 0.36f)
-                    : new Color(0.36f, 0.96f, 1.0f, 0.24f);
-                DrawArc(anchor, dzRadius, 0f, Mathf.Tau, 32, ringGlow, 1.8f, true);
-                if (anchor.DistanceSquaredTo(_fingerPos) > 4f)
-                    DrawLine(anchor, _fingerPos, new Color(ringGlow.R, ringGlow.G, ringGlow.B, 0.42f), 1.8f, true);
-            }
-            if (_steer.IsDragging && _steer.CurrentDir != CardinalDir.None)
-            {
-                Color glow = OverdriveHeld
-                    ? new Color(1.0f, 0.86f, 0.30f, 0.58f)
-                    : new Color(0.36f, 0.96f, 1.0f, 0.48f);
-                DrawArc(_fingerPos, 24f, 0f, Mathf.Tau, 28, glow, 2.2f, true);
-                Vector2 dirVec = _steer.CurrentDir switch
-                {
-                    CardinalDir.Up => new Vector2(0, -1),
-                    CardinalDir.Down => new Vector2(0, 1),
-                    CardinalDir.Left => new Vector2(-1, 0),
-                    CardinalDir.Right => new Vector2(1, 0),
-                    _ => Vector2.Zero
-                };
-                DrawLine(_fingerPos, _fingerPos + dirVec * 32f, glow, 3.0f, true);
-            }
 
             if (!ShowActionPills) return;
 

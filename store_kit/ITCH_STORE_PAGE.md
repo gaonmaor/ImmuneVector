@@ -7,10 +7,10 @@
 * **Classification:** `Games`
 * **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP & Android APK!)*
 * **Embed options (itch.io HTML5):**
-  * Upload `dist/ImmuneVector_v0.10.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
+  * Upload `dist/ImmuneVector_v0.10.1_Web_HTML5.zip` and check **"This file will be played in the browser"**
   * Viewport dimensions: `1280 × 720`, **"Mobile friendly"** checked
   * **SharedArrayBuffer:** Leave **UNCHECKED** (single-threaded AOT WASM — works everywhere with zero header restrictions!)
-* **Release status:** `In development` *(v0.10.0)*
+* **Release status:** `In development` *(v0.10.1)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
 * **Genre:** `Action`
 * **Tags (up to 10):** `volfied`, `qix`, `arcade`, `retro`, `action`, `roguelite`, `2d`, `godot`, `microscopic`, `controller-support`
@@ -25,7 +25,7 @@
 
 **Immune Vector** is a modern roguelike **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** across 8 living organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, outrun the blazing **red trail-chase line**, and reclaim 80%+ of every slide!
 
-*Completely free (`v0.10.0`) — playable right in your browser (HTML5/WebAssembly), plus downloadable **Android APK** and **Windows 64-bit** builds!*
+*Completely free (`v0.10.1`) — playable right in your browser (HTML5/WebAssembly), plus downloadable **Android APK** and **Windows 64-bit** builds!*
 
 ---
 
@@ -94,13 +94,13 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 
 ### ✦ Install Instructions
 * **Browser (HTML5 / WebAssembly):** Click **Run game** directly on this page!
-* **Android (ARM64 APK):** Download `ImmuneVector_v0.10.0.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
-* **Windows (64-bit):** Download `ImmuneVector_v0.10.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
+* **Android (ARM64 APK):** Download `ImmuneVector_v0.10.1.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
+* **Windows (64-bit):** Download `ImmuneVector_v0.10.1_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
 
 ---
 
 ### ✦ Feedback Wanted!
-*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.10.0` Red Trail-Chase & Calm Precision Touch** release — drop a comment with your high score, build, or feedback!
+*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.10.1` Red Trail-Chase & Calm Precision Touch** release — drop a comment with your high score, build, or feedback!
 
 ---
 
@@ -108,9 +108,9 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 * **Cover Image (`630×500`):** `store_kit/itch/immune_vector_cover_630x500.png`
 * **Studio Avatar (`512×512`):** `store_kit/itch/wonky_wolf_avatar_512x512.png`
 * **Build Files:**
-  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.10.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
-  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.10.0.apk` *(Platform: Android)*
-  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.10.0_Win64.zip` *(Platform: Windows)*
+  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.10.1_Web_HTML5.zip` *(check "This file will be played in the browser")*
+  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.10.1.apk` *(Platform: Android)*
+  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.10.1_Win64.zip` *(Platform: Windows)*
 * **Fresh `v0.10.0` Screenshots (`store_kit/screenshots/`):**
   1. `01_title_menu.png` — Title menu (`v0.10.0`)
   2. `02_action_viruses.png` — Cardiac Chamber action & cutting filament

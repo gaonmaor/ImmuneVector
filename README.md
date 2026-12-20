@@ -1,4 +1,4 @@
-# Immune Vector `v0.10.0` — *Bioluminescent Roguelike Microscopic Volfied*
+# Immune Vector `v0.10.1` — *Bioluminescent Roguelike Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
@@ -6,10 +6,11 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 ---
 
-## Key Features (`v0.10.0` — Red Trail-Chase & Calm Precision Touch)
+## Key Features (`v0.10.1` — Calmer Touch, Clean Screen & Full-Size Enemy Collisions)
 
+- **True Size-Aware Enemy Collisions:** Bosses, all 8 virus species (including golden-crowned Elites and articulated **Necro Worm** body segments!), projectiles, and Wall Phages now collide and bounce circularly using their true visible body sizes rather than tiny center points.
 - **Classic Volfied Red Trail-Chase Line:** When an enemy, boss, projectile, tripwire, or shock-ring touches your active cut line (away from your Nanobot body), a blazing **red chase line** ignites from the touch point and races toward you! Outrun it to the safe perimeter (slam Boost/Overdrive!) to complete the cut and score **`NARROW ESCAPE! +500`** — or get caught and hit! Direct hits on your Nanobot body still register immediately, **Clot Shield** blocks the ignition cleanly, and **Cryo-Stasis** freezes the chase.
-- **Calm, De-sensitized Direct Finger-Follow Touch:** Larger adaptive deadzone (`28px`), deliberate turn threshold (`30px`), dominant-axis hysteresis (`1.25×` start / `1.45×` turn to filter ~45° thumb wobbles), perpendicular-safe anchor tracking, and a `95ms` turn debounce prevent tiny accidental jitters from making rapid unwanted micro-movements while keeping intentional swipes and 90° turns crisp. Tap/press the perimeter frame to auto-drive to that point!
+- **Calm, De-sensitized Direct Finger-Follow Touch (Zero Feedback Vectors):** Larger adaptive deadzone (`46px`), deliberate turn threshold (`52px`), stronger dominant-axis hysteresis (`1.45×` start / `1.70×` turn), curved-thumb drift re-centering, `2.5px` micro-noise filter, and `160ms` turn cooldown eliminate accidental jitters — with a completely clean screen (no fingertip vector overlays!). Tap/press the perimeter frame to auto-drive to that point!
 - **Hall of Vectors Leaderboard (All-Time & Daily Outbreak Top 10):** Record your pilot callsign after every run on both **All-Time** and **Daily Outbreak** Top-10 boards, persisted across Desktop, Android, and WebAssembly (`localStorage` + `user://`!).
 - **Automatic Between-Level Checkpoint Saves:** Every cleared stage and Mutation Lab pick automatically commits a checkpoint (`HP X/Y`, Score, Enzymes, Mutations, Splices, Mythic Cores, and timestamp). Click **SAVE & EXIT TO TITLE** on the Stage Clear modal or pause menu anytime, then resume right where you left off with **CONTINUE CHECKPOINT**!
 - **Persistent Health Carry-Over:** Your HP (`HP X/5`) strictly persists from slide to slide — never freely reset to 5 after each level! Earn renewals through rare **Vital Cells** (`1` max per slide, or emergency at 1 HP), **Stem Repair** flawless clears, or the **Golden Symbiosis** Apex Splice.
@@ -47,8 +48,8 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.10.0_Win64.zip`.
-- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.10.0.apk`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.10.0_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.10.1_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.10.1.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.10.1_Web_HTML5.zip`.
 - **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

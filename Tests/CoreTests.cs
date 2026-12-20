@@ -48,7 +48,8 @@ namespace ImmuneVector.Tests
             Run("Leaderboard JSON serialization round-trip clamps corrupt entries cleanly", TestLeaderboardSerializationRoundTrip);
             Run("Red trail-chase escape completes cut and awards Narrow Escape bonus", TestTrailChaseEscapeCompletesCut);
             Run("Direct body hit hits immediately; Clot Shield blocks trail chase; cancel disabled while chased", TestTrailChaseDirectBodyHitClotAndNoCancel);
-            Run("TouchSteerFilter suppresses tiny jitters and diagonal wobble while allowing deliberate turns", TestTouchSteerFilterDesensitized);
+            Run("TouchSteerFilter suppresses small jitters, diagonal wobble, and curved thumb drift", TestTouchSteerFilterDesensitized);
+            Run("Enemy collision and wall bounce account for true enemy sizes & worm segments", TestSizeAwareEnemyCollision);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -1263,32 +1264,128 @@ namespace ImmuneVector.Tests
         private static void TestTouchSteerFilterDesensitized()
         {
             var filter = new TouchSteerFilter();
-            filter.BeginTouch(new Vec2(200f, 200f), viewportMinDim: 720f);
+            filter.BeginTouch(new Vec2(200f, 200f), viewportMinDim: 680f);
 
-            // Tiny accidental jitters (10px, 20px) must NOT activate steering
-            Assert(!filter.UpdateDrag(new Vec2(210f, 200f), out _), "10px jitter must stay inside initial deadzone");
-            Assert(!filter.UpdateDrag(new Vec2(220f, 204f), out _), "20px jitter must stay inside initial deadzone");
+            // Tiny jitters & sub-46px movements must NOT activate steering
+            Assert(!filter.UpdateDrag(new Vec2(201.5f, 200f), out _), "Sub-2.5px digitizer noise must be ignored");
+            Assert(!filter.UpdateDrag(new Vec2(218f, 200f), out _), "18px jitter must stay inside initial deadzone");
+            Assert(!filter.UpdateDrag(new Vec2(240f, 208f), out _), "40px slight shift must stay inside initial deadzone");
             Assert(filter.CurrentDir == CardinalDir.None, "Direction must remain None inside deadzone");
 
-            // Ambiguous ~45-degree micro-wobble right at threshold must NOT trigger twitchy axis guess
-            Assert(!filter.UpdateDrag(new Vec2(221f, 221f), out _), "Ambiguous 45-degree wobble must be ignored");
+            // Ambiguous ~45-degree wobble right at threshold must NOT trigger twitchy axis guess
+            Assert(!filter.UpdateDrag(new Vec2(236f, 236f), out _), "Ambiguous 45-degree wobble must be ignored");
 
-            // Deliberate rightward swipe past deadzone (34px) activates cleanly
-            Assert(filter.UpdateDrag(new Vec2(234f, 200f), out CardinalDir firstDir) && firstDir == CardinalDir.Right,
-                $"Deliberate 34px right swipe must turn Right, got {firstDir}");
+            // Deliberate rightward swipe past deadzone (52px) activates cleanly
+            Assert(filter.UpdateDrag(new Vec2(252f, 200f), out CardinalDir firstDir) && firstDir == CardinalDir.Right,
+                $"Deliberate 52px right swipe must turn Right, got {firstDir}");
 
-            // Continue straight + minor 15px vertical drift must NOT trigger unwanted turn
-            Assert(!filter.UpdateDrag(new Vec2(280f, 215f), out _), "Minor 15px lateral drift must not trigger a turn");
-            Assert(filter.CurrentDir == CardinalDir.Right, "Direction must stay Right during minor drift");
+            // Natural curved thumb drift across 240px forward with 40px gentle vertical arc -> ZERO accidental turns!
+            filter.Tick(0.25f);
+            bool anyCurvedTurn = false;
+            for (int i = 1; i <= 12; i++)
+            {
+                float x = 252f + i * 20f;
+                float y = 200f + i * 3.3f;
+                if (filter.UpdateDrag(new Vec2(x, y), out _))
+                    anyCurvedTurn = true;
+                filter.Tick(0.05f);
+            }
+            Assert(!anyCurvedTurn && filter.CurrentDir == CardinalDir.Right,
+                $"Gentle curved thumb drift must NOT trigger accidental turn, got {filter.CurrentDir}");
 
-            // Rapid 90-degree jump inside cooldown (0.04s < 0.095s) must be debounced
-            filter.Tick(0.04f);
-            Assert(!filter.UpdateDrag(new Vec2(280f, 260f), out _), "Turn inside cooldown window must be debounced");
+            // Rapid 90-degree jump inside cooldown (0.06s < 0.16s) must be debounced
+            filter.BeginTouch(new Vec2(200f, 200f), viewportMinDim: 680f);
+            Assert(filter.UpdateDrag(new Vec2(254f, 200f), out _) && filter.CurrentDir == CardinalDir.Right, "Start Right");
+            filter.Tick(0.06f);
+            Assert(!filter.UpdateDrag(new Vec2(254f, 260f), out _), "Turn inside 160ms cooldown must be debounced");
 
-            // After cooldown clears (another 0.08s = 0.12s total), deliberate turn downward fires cleanly
-            filter.Tick(0.08f);
-            Assert(filter.UpdateDrag(new Vec2(280f, 260f), out CardinalDir turnDir) && turnDir == CardinalDir.Down,
+            // After cooldown clears (another 0.12s = 0.18s total), deliberate downward swipe fires cleanly
+            filter.Tick(0.12f);
+            Assert(filter.UpdateDrag(new Vec2(254f, 264f), out CardinalDir turnDir) && turnDir == CardinalDir.Down,
                 $"Deliberate downward swipe after cooldown must turn Down, got {turnDir}");
+        }
+
+        private static void TestSizeAwareEnemyCollision()
+        {
+            var cfg = new GameConfig { GridWidth = 40, GridHeight = 40 };
+            var sim = new GameSimulation(cfg, seed: 707);
+            sim.StartNewRun();
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(30f, 10f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+
+            for (int i = 0; i < 50 && sim.Player.InvulnerableTimer > 0f; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            for (int i = 0; i < 20; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            Assert(sim.Player.IsCutting && sim.Player.TrailCells.Count >= 10, "Expected active trail");
+
+            var mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            Vec2 midPos = new Vec2(mid.X + 0.5f, mid.Y + 0.5f);
+
+            // 1) Large boss (CardiacApex, radius 4.8 -> collision ~5.66) stays clear at 8.5, hits at 5.0!
+            sim.Boss.Position = midPos + new Vec2(8.5f, 0f);
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(!sim.TrailChase.Active && !sim.IsInHitFreeze, "Boss 8.5 cells away must not touch trail");
+
+            sim.Boss.Position = midPos + new Vec2(5.0f, 0f);
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.TrailChase.Active && sim.TrailChase.KillerName == "CARDIAC APEX",
+                "Boss outer visible body (5.0 cells away) must ignite Red Trail-Chase");
+
+            // 2) Size scaling: BroodCarrier (r=3.35, coll ~3.75) hits at 3.6 cells, smaller SporeMite (r=2.15, coll ~2.41) does NOT!
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(32f, 8f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 50 && sim.Player.InvulnerableTimer > 0f; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            for (int i = 0; i < 20; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            midPos = new Vec2(mid.X + 0.5f, mid.Y + 0.5f);
+
+            var mite = sim.SpawnVirus(VirusKind.SporeMite, midPos + new Vec2(3.6f, 0f));
+            mite.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(!sim.TrailChase.Active, "Small SporeMite 3.6 cells away must NOT hit trail");
+
+            sim.Viruses.Clear();
+            var brood = sim.SpawnVirus(VirusKind.BroodCarrier, midPos + new Vec2(3.6f, 0f));
+            brood.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.TrailChase.Active && sim.TrailChase.KillerName == "BROOD CARRIER",
+                "Larger BroodCarrier 3.6 cells away MUST hit trail using its full size");
+
+            // 3) NecroCreeper trailing body segments collide even when the worm head is far from the trail!
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(32f, 8f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 50 && sim.Player.InvulnerableTimer > 0f; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            for (int i = 0; i < 20; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            midPos = new Vec2(mid.X + 0.5f, mid.Y + 0.5f);
+
+            var worm = sim.SpawnVirus(VirusKind.NecroCreeper, midPos + new Vec2(6.0f, 0f));
+            worm.Velocity = new Vec2(0f, 0f);
+            worm.BodySegments[0] = worm.Position;
+            worm.BodySegments[1] = midPos + new Vec2(4.35f, 0f);
+            worm.BodySegments[2] = midPos + new Vec2(2.70f, 0f);
+            worm.BodySegments[3] = midPos + new Vec2(1.05f, 0f); // trailing segment reaching the trail!
+            worm.BodySegments[4] = midPos + new Vec2(-0.60f, 0f);
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.TrailChase.Active && sim.TrailChase.KillerName == "NECRO WORM",
+                "NecroCreeper trailing segment touching trail MUST ignite Red Trail-Chase");
+
+            // 4) Circular wall bounce keeps boss from pushing deep into safe walls
+            sim.Boss.Position = new Vec2(5.5f, 20f);
+            sim.Boss.Velocity = new Vec2(-20f, 0f);
+            for (int i = 0; i < 10; i++)
+                sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.Boss.Velocity.X > 0f, "Boss moving left toward safe perimeter wall must bounce cleanly based on full body radius");
         }
     }
 }
