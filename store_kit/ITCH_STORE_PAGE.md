@@ -3,7 +3,7 @@
 ## 1. Project Settings (itch.io Dashboard)
 * **Title:** `Immune Vector`
 * **Project URL slug:** `immunue-vector` *(existing live URL: `https://gaonmaor.itch.io/immunue-vector`)*
-* **Short description / tagline:** `A modern bioluminescent roguelike Volfied — carve 8 living organs, outrun the red trail-chase line, draft 18 mutations, and battle 8 virus species & multi-bosses.`
+* **Short description / tagline:** `Bioluminescent roguelike Volfied: carve 8 organs, outrun the red trail-chase, draft 18 mutations & battle multi-bosses.`
 * **Classification:** `Games`
 * **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP & Android APK!)*
 * **Embed options (itch.io HTML5):**
