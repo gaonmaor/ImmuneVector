@@ -27,7 +27,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.6.0";
+        public const string GameVersion = "v0.6.1";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -119,6 +119,7 @@ namespace ImmuneVector
         private readonly ColorRect[] _draftFoils = new ColorRect[3];
         private readonly ShaderMaterial?[] _draftFoilMats = new ShaderMaterial?[3];
         private readonly Label[] _draftTags = new Label[3];
+        private readonly MutationEmblemArt[] _draftArts = new MutationEmblemArt[3];
         private readonly Label[] _draftTitles = new Label[3];
         private readonly Label[] _draftDescs = new Label[3];
         private readonly Label[] _draftSpliceBadges = new Label[3];
@@ -247,6 +248,11 @@ namespace ImmuneVector
                 _audio?.SetSuspended(false);
                 ApplyPowerProfile();
             }
+            else if (what == NotificationWMGoBackRequest)
+            {
+                // Android system Back gesture opens/closes menu cleanly!
+                _input?.QueuePauseFromUi();
+            }
             else if (what == NotificationWMCloseRequest)
             {
                 if (_sim != null && (_sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft))
@@ -266,11 +272,20 @@ namespace ImmuneVector
         public override void _Input(InputEvent @event)
         {
             if (_splash.IsPlaying) return;
-            if (_sim.Phase == SimPhase.MutationDraft && @event is InputEventKey key && key.Pressed && !key.Echo)
+            if (@event is InputEventKey key && key.Pressed && !key.Echo)
             {
-                if (key.Keycode == Key.Key1) { ChooseDraftMutation(0); return; }
-                if (key.Keycode == Key.Key2) { ChooseDraftMutation(1); return; }
-                if (key.Keycode == Key.Key3) { ChooseDraftMutation(2); return; }
+                if (key.Keycode == Key.Escape)
+                {
+                    _input.QueuePauseFromUi();
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+                if (_sim.Phase == SimPhase.MutationDraft && !_modalBackdrop.Visible)
+                {
+                    if (key.Keycode == Key.Key1) { ChooseDraftMutation(0); GetViewport().SetInputAsHandled(); return; }
+                    if (key.Keycode == Key.Key2) { ChooseDraftMutation(1); GetViewport().SetInputAsHandled(); return; }
+                    if (key.Keycode == Key.Key3) { ChooseDraftMutation(2); GetViewport().SetInputAsHandled(); return; }
+                }
             }
             _input.HandleInputEvent(@event);
         }
@@ -331,6 +346,7 @@ namespace ImmuneVector
                     _modalPage = ModalSubPage.Main;
                     _sim.SetPaused(true);
                     BankRunProgress(saveSession: true);
+                    SyncModalForPhase(_sim.Phase);
                 }
                 else if (_sim.Phase == SimPhase.Paused)
                 {
@@ -342,6 +358,38 @@ namespace ImmuneVector
                     else
                     {
                         _sim.SetPaused(false);
+                        SyncModalForPhase(_sim.Phase);
+                    }
+                }
+                else if (_sim.Phase == SimPhase.Title)
+                {
+                    if (_modalPage != ModalSubPage.Main)
+                    {
+                        _modalPage = ModalSubPage.Main;
+                        SyncModalForPhase(_sim.Phase);
+                    }
+                }
+                else if (_sim.Phase == SimPhase.MutationDraft)
+                {
+                    // Toggle menu over Mutation Draft so Escape ALWAYS lets you reach Settings / Exit!
+                    if (_modalBackdrop.Visible)
+                    {
+                        if (_modalPage != ModalSubPage.Main)
+                        {
+                            _modalPage = ModalSubPage.Main;
+                            SyncModalForPhase(SimPhase.Paused);
+                        }
+                        else
+                        {
+                            SyncModalForPhase(SimPhase.MutationDraft);
+                        }
+                    }
+                    else
+                    {
+                        _modalPage = ModalSubPage.Main;
+                        _draftBackdrop.Visible = false;
+                        _modalBackdrop.Visible = true;
+                        SyncPauseOverlayDuringDraft();
                     }
                 }
             }
@@ -883,8 +931,8 @@ namespace ImmuneVector
             _modalCard.Position = new Vector2((vp.X - cardW) * 0.5f, (vp.Y - cardH) * 0.5f);
             _modalCard.Size = new Vector2(cardW, cardH);
 
-            float draftW = Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.76f), 340f, 900f);
-            float draftH = Math.Clamp(vp.Y * (isPortrait ? 0.68f : 0.56f), 300f, 410f);
+            float draftW = Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.80f), 340f, 940f);
+            float draftH = Math.Clamp(vp.Y * (isPortrait ? 0.78f : 0.68f), 380f, 490f);
             _draftPanel.CustomMinimumSize = new Vector2(draftW, draftH);
             _draftPanel.Size = new Vector2(draftW, draftH);
             _draftPanel.Position = new Vector2((vp.X - draftW) * 0.5f, (vp.Y - draftH) * 0.5f);
@@ -955,7 +1003,7 @@ namespace ImmuneVector
         private void SyncModalForPhase(SimPhase phase)
         {
             _lastDisplayedPhase = phase;
-            bool isDraft = phase == SimPhase.MutationDraft && !_splash.IsPlaying;
+            bool isDraft = phase == SimPhase.MutationDraft && _modalPage == ModalSubPage.Main && !_splash.IsPlaying;
             bool showModal = phase != SimPhase.Playing && !isDraft && !_splash.IsPlaying;
             _draftBackdrop.Visible = isDraft;
             _modalBackdrop.Visible = showModal;
@@ -1079,10 +1127,36 @@ namespace ImmuneVector
             (_btnContinue.Visible ? _btnContinue : _btnPrimary).CallDeferred(Control.MethodName.GrabFocus);
         }
 
+        private void SyncPauseOverlayDuringDraft()
+        {
+            RefreshSettingsButtonLabels();
+            UpdateResponsiveLayout();
+            _pageMain.Visible = _modalPage == ModalSubPage.Main;
+            _pageLab.Visible = false;
+            _pageSettings.Visible = _modalPage == ModalSubPage.Settings;
+            _pageGuide.Visible = _modalPage == ModalSubPage.FieldGuide;
+            _modalInfoBox.Visible = false;
+            _subButtonsRow.Visible = true;
+            _btnOpenLab.Visible = false;
+            _btnContinue.Visible = false;
+            _btnDaily.Visible = false;
+            _btnReplayIntro.Visible = false;
+            _btnExitGame.Visible = !IsWeb;
+            _btnExitGame.Text = "QUIT TO DESKTOP";
+            _footerActionsRow.Visible = _btnExitGame.Visible;
+            _modalTitle.Text = "PAUSED";
+            _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.88f, 0.42f));
+            _modalSubtitle.Text = $"STAGE {_sim.StageNumber} CLEAR  |  MUTATION DRAFT READY";
+            _btnPrimary.Text = "RESUME DRAFT";
+            _btnSecondary.Text = "SAVE & EXIT TO TITLE";
+            _btnSecondary.Visible = true;
+            _btnPrimary.CallDeferred(Control.MethodName.GrabFocus);
+        }
+
         private void SyncDraftOverlay()
         {
             var opts = _sim.PendingDraftOptions;
-            _draftSubtitle.Text = $"STAGE {_sim.StageNumber} CLEAR  |  PICK 1 EVOLUTION (KEYS 1 / 2 / 3)  |  ACTIVE: {_sim.ActiveMutations.Count} MUT, {_sim.ActiveSplices.Count} SPLICE";
+            _draftSubtitle.Text = $"STAGE {_sim.StageNumber} CLEAR  |  PICK 1 EVOLUTION (KEYS 1/2/3  |  ESC MENU)  |  ACTIVE: {_sim.ActiveMutations.Count} MUT, {_sim.ActiveSplices.Count} SPLICE";
 
             for (int i = 0; i < 3; i++)
             {
@@ -1091,9 +1165,12 @@ namespace ImmuneVector
                 if (!hasOpt) continue;
                 var o = opts[i];
                 _draftTags[i].Text = $"[{i + 1}]  {o.Tag}";
+                bool isSplice = o.CompletesSplice.HasValue;
+                _draftArts[i].Mutation = o.Id;
+                _draftArts[i].IsApexSplice = isSplice;
+                _draftArts[i].QueueRedraw();
                 _draftTitles[i].Text = o.Title;
                 _draftDescs[i].Text = o.Desc;
-                bool isSplice = o.CompletesSplice.HasValue;
                 _draftSpliceBadges[i].Visible = isSplice;
                 _draftSpliceBadges[i].Text = isSplice ? o.SpliceHint : string.Empty;
                 _draftPickBtns[i].Text = isSplice ? "AWAKEN SPLICE" : "SELECT";
@@ -1336,6 +1413,8 @@ namespace ImmuneVector
             {
                 if (_sim.Phase == SimPhase.Paused)
                     _sim.SetPaused(false);
+                else if (_sim.Phase == SimPhase.MutationDraft)
+                    SyncModalForPhase(SimPhase.MutationDraft);
                 else if (_sim.Phase == SimPhase.StageClear)
                     OpenMutationDraft();
                 else
@@ -1350,11 +1429,7 @@ namespace ImmuneVector
             _btnSecondary = CreateGlassButton("RESTART", 38);
             _btnSecondary.Pressed += () =>
             {
-                if (_sim.Phase == SimPhase.Paused)
-                {
-                    ReturnToTitle();
-                }
-                else if (_sim.Phase == SimPhase.GameOver)
+                if (_sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft || _sim.Phase == SimPhase.GameOver)
                 {
                     ReturnToTitle();
                 }
@@ -1651,13 +1726,20 @@ namespace ImmuneVector
 
                 var tag = CreateHudLabel("[1] TAG", 12, new Color(0.50f, 0.96f, 1.0f), bold: true);
                 tag.HorizontalAlignment = HorizontalAlignment.Center;
+
+                var emblemArt = new MutationEmblemArt
+                {
+                    CustomMinimumSize = new Vector2(180, 128),
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+                };
+
                 var cTitle = CreateHudLabel("MUTATION", 19, Colors.White, bold: true);
                 cTitle.HorizontalAlignment = HorizontalAlignment.Center;
                 cTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                var desc = CreateHudLabel("Effect", 14, new Color(0.86f, 0.94f, 1.0f));
+                var desc = CreateHudLabel("Effect", 13, new Color(0.86f, 0.94f, 1.0f));
                 desc.HorizontalAlignment = HorizontalAlignment.Center;
                 desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                desc.CustomMinimumSize = new Vector2(0, 52);
+                desc.CustomMinimumSize = new Vector2(0, 42);
 
                 var splice = CreateHudLabel(string.Empty, 12, new Color(1.0f, 0.90f, 0.34f), bold: true);
                 splice.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1668,6 +1750,7 @@ namespace ImmuneVector
                 pickBtn.Pressed += () => ChooseDraftMutation(captured);
 
                 cv.AddChild(tag);
+                cv.AddChild(emblemArt);
                 cv.AddChild(cTitle);
                 cv.AddChild(desc);
                 cv.AddChild(splice);
@@ -1675,6 +1758,7 @@ namespace ImmuneVector
 
                 _draftCards[i] = card;
                 _draftTags[i] = tag;
+                _draftArts[i] = emblemArt;
                 _draftTitles[i] = cTitle;
                 _draftDescs[i] = desc;
                 _draftSpliceBadges[i] = splice;

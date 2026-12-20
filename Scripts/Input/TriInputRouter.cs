@@ -181,7 +181,7 @@ namespace ImmuneVector.InputSystem
             {
                 ActiveInputScheme.Gamepad => $"D-PAD/STICK Move  |  A/RT {diveLabel}  |  X/LB Clot  |  START Pause",
                 ActiveInputScheme.Touch => $"DRAG ANYWHERE Move  |  TAP FRAME Drive  |  2ND FINGER {diveLabel}",
-                _ => $"WASD Move  |  SPACE {diveLabel}  |  E Clot  |  CLICK FRAME Drive  |  F11 Full"
+                _ => $"WASD Move  |  SPACE {diveLabel}  |  E Clot  |  CLICK FRAME Drive  |  ESC Menu  |  F11 Full"
             };
         }
 
@@ -218,10 +218,7 @@ namespace ImmuneVector.InputSystem
                 case Key.Escape:
                 case Key.P:
                     if (key.Pressed)
-                    {
                         _pauseQueued = true;
-                        if (key.Keycode == Key.Escape) _backQueued = true;
-                    }
                     break;
                 case Key.Enter:
                 case Key.KpEnter:
