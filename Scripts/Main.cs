@@ -27,7 +27,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.5.0";
+        public const string GameVersion = "v0.6.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -81,7 +81,9 @@ namespace ImmuneVector
         private Button _btnOpenLab = null!;
         private Button _btnOpenSettings = null!;
         private Button _btnOpenGuide = null!;
+        private HBoxContainer _footerActionsRow = null!;
         private Button _btnReplayIntro = null!;
+        private Button _btnExitGame = null!;
 
         // Bio-Lab Hangar Page
         private VBoxContainer _pageLab = null!;
@@ -709,6 +711,32 @@ namespace ImmuneVector
             ApplyPowerProfile();
         }
 
+        private void QuitGameSafely()
+        {
+            if (_sim != null && (_sim.Phase == SimPhase.Playing || _sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.MutationDraft))
+                BankRunProgress(saveSession: true);
+            else
+                _profile?.SaveProfile();
+            GetTree().Quit();
+        }
+
+        private void ReturnToTitle()
+        {
+            if (_sim.Phase == SimPhase.Paused || _sim.Phase == SimPhase.Playing)
+                BankRunProgress(saveSession: true);
+            _sim.SetupStage(1, resetRun: true);
+            _sim.SetPaused(false);
+            _modalPage = ModalSubPage.Main;
+            // Force back to Title phase cleanly
+            var fresh = new GameSimulation();
+            fresh.Config.DiveMode = _sim.Config.DiveMode;
+            _sim = fresh;
+            _renderer.Initialize(_sim);
+            _renderer.SetQuality(_profile.EffectiveQuality);
+            UpdateResponsiveLayout();
+            SyncModalForPhase(SimPhase.Title);
+            ApplyPowerProfile();
+        }
         private void ToggleDiveMode()
         {
             _sim.Config.DiveMode = _sim.Config.DiveMode == DiveMode.ModernPushToDive
@@ -986,6 +1014,9 @@ namespace ImmuneVector
             _subButtonsRow.Visible = canOpenSubmenus;
             _btnOpenLab.Visible = phase == SimPhase.Title;
             _btnReplayIntro.Visible = phase == SimPhase.Title;
+            _btnExitGame.Visible = !IsWeb && (phase == SimPhase.Title || phase == SimPhase.Paused || phase == SimPhase.GameOver);
+            _btnExitGame.Text = phase == SimPhase.Title ? "EXIT GAME" : "QUIT TO DESKTOP";
+            _footerActionsRow.Visible = _btnReplayIntro.Visible || _btnExitGame.Visible;
             _btnContinue.Visible = phase == SimPhase.Title && _profile.HasSavedSession;
             _btnDaily.Visible = phase == SimPhase.Title;
 
@@ -1014,7 +1045,7 @@ namespace ImmuneVector
                     _modalTitle.AddThemeColorOverride("font_color", new Color(1.0f, 0.88f, 0.42f));
                     _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0}%  |  {_sim.Score:N0} PTS";
                     _btnPrimary.Text = "RESUME";
-                    _btnSecondary.Text = "ABANDON & RESTART";
+                    _btnSecondary.Text = "SAVE & EXIT TO TITLE";
                     _btnSecondary.Visible = true;
                     break;
 
@@ -1319,11 +1350,13 @@ namespace ImmuneVector
             _btnSecondary = CreateGlassButton("RESTART", 38);
             _btnSecondary.Pressed += () =>
             {
-                if (_sim.Phase == SimPhase.GameOver)
+                if (_sim.Phase == SimPhase.Paused)
                 {
-                    _sim.SetupStage(1, resetRun: true);
-                    _modalPage = ModalSubPage.BioLab;
-                    SyncModalForPhase(SimPhase.Title);
+                    ReturnToTitle();
+                }
+                else if (_sim.Phase == SimPhase.GameOver)
+                {
+                    ReturnToTitle();
                 }
                 else
                 {
@@ -1348,13 +1381,23 @@ namespace ImmuneVector
             _subButtonsRow.AddChild(_btnOpenGuide);
             _pageMain.AddChild(_subButtonsRow);
 
-            _btnReplayIntro = CreateGlassButton("REPLAY INTRO", 32);
+            _footerActionsRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            _footerActionsRow.AddThemeConstantOverride("separation", 8);
+            _btnReplayIntro = CreateGlassButton("REPLAY INTRO", 34);
+            _btnReplayIntro.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _btnReplayIntro.Pressed += () =>
             {
                 _modalBackdrop.Visible = false;
                 _splash.StartSplash();
             };
-            _pageMain.AddChild(_btnReplayIntro);
+            _btnExitGame = CreateGlassButton("EXIT GAME", 34);
+            _btnExitGame.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _btnExitGame.AddThemeStyleboxOverride("normal", CreateGlassPanel(new Color(0.24f, 0.05f, 0.08f, 0.94f), new Color(1.0f, 0.32f, 0.42f, 0.78f), radius: 10));
+            _btnExitGame.AddThemeStyleboxOverride("hover", CreateGlassPanel(new Color(0.36f, 0.08f, 0.12f, 0.98f), new Color(1.0f, 0.48f, 0.56f, 1.0f), radius: 10));
+            _btnExitGame.Pressed += QuitGameSafely;
+            _footerActionsRow.AddChild(_btnReplayIntro);
+            _footerActionsRow.AddChild(_btnExitGame);
+            _pageMain.AddChild(_footerActionsRow);
 
             // Page 2: Nanobot Bio-Lab Hangar
             _pageLab = new VBoxContainer { Visible = false };
