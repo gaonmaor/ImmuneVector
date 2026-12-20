@@ -1,4 +1,4 @@
-# Immune Vector `v0.3.0` — *Bioluminescent Microscopic Volfied*
+# Immune Vector `v0.4.0` — *Bioluminescent Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
@@ -6,7 +6,7 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
 
 ---
 
-## Key Features (`v0.3.0` First Drop)
+## Key Features (`v0.4.0`)
 
 - **Signature Living Tug-of-War Volfied Gameplay:**
   - **Small Cuts (<15%)** create fragile **Healing Tissue** that pathogens can regrow if left unreinforced.
@@ -20,7 +20,8 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
   - **Wall Phage Crawlers** (saw-toothed orange rim parasites) & **Viral Fuse** (anti-stall chaser)
 - **Full 6 Bio-Node Power-Up Arsenal:** Enclose glowing capsules inside your cuts to activate **Cryo-Stasis**, **Antibody Wall-Laser**, **Hyper-Scalpel**, **Clot-Aegis**, **Lysosome Purge Bomb**, and permanent board-mounted **Bio-Turrets**.
 - **Crystal-Clear Feedback:** 1.05s **Kill-Spotlight Freeze** highlighting the exact killer & sever point with counter tips, plus live pre-hit `! TRAIL DANGER !` warnings.
-- **First-Class Controller, Keyboard & Phone Touch:** Turn-Snap corner buffering, anti-180° self-reversal guard, Modern Push-to-Dive & Classic Hold-to-Dive modes, cardinal-gated analog stick, gamepad rumble, and a dedicated Portrait Phone Thumb-Deck (4-Way Pad + Swipe Trackpad).
+- **First-Class Controller, Keyboard & Direct Finger-Follow Touch:** Turn-Snap corner buffering, anti-180° self-reversal guard, Modern Push-to-Dive & Classic Hold-to-Dive modes, cardinal-gated analog stick, gamepad rumble, and Direct Finger-Follow Touch (drag anywhere to steer, tap/press the perimeter frame to auto-drive there, floating corner pills for Boost/Clot).
+- **Crisp HiDPI Maximized Display:** Full-viewport `expand` layout with HiDPI WebAssembly rendering and instant `FULL` (`F11`) toggle across Desktop, Web, and Android.
 - **Wonky Wolf Games Studio Opening:** Animated howling wolf & snowman opening splash + branded dark-field menus with Settings and Virus Field Guide.
 
 ---
@@ -29,6 +30,8 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.3.0_Win64.zip`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.3.0_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.4.0_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.4.0.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.4.0_Web_HTML5.zip`.
+- **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

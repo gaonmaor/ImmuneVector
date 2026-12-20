@@ -5,12 +5,12 @@
 * **Project URL slug:** `immune-vector`
 * **Short description / tagline:** `A modern bioluminescent microscopic Volfied — carve infected organs, cauterize viral colonies, and outsmart 5 distinct virus species.`
 * **Classification:** `Games`
-* **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP!)*
+* **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP & Android APK!)*
 * **Embed options (itch.io HTML5):**
-  * Upload `dist/ImmuneVector_v0.3.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
-  * Viewport dimensions: `1280 × 720` (or `960 × 600`), check **"Mobile friendly"**, **"Automatically start on page load"** (optional), and **"Fullscreen button"**!
+  * Upload `dist/ImmuneVector_v0.4.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
+  * Viewport dimensions: `1280 × 720`, **"Click to launch in fullscreen"** (or embedded with Fullscreen button), check **"Mobile friendly"**!
   * **SharedArrayBuffer:** Leave **UNCHECKED** (our build is single-threaded AOT WASM — works everywhere with zero header restrictions!)
-* **Release status:** `In development` *(First Drop v0.3.0)*
+* **Release status:** `In development` *(v0.4.0)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
 * **Genre:** `Action` *(or `Arcade`)*
 * **Tags (up to 10):** `volfied`, `qix`, `arcade`, `retro`, `action`, `roguelite`, `2d`, `godot`, `microscopic`, `controller-support`
@@ -25,7 +25,7 @@
 
 **Immune Vector** is a modern **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** racing along the cell membrane of infected organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, and reclaim 80%+ of every slide!
 
-*Completely free First Drop (`v0.3.0`) — built from day one for Keyboard, Controller, and Phone Touch, featuring adaptive synthwave music, Fever x2 combo rushes, and magnetic Enzyme gems!*
+*Completely free (`v0.4.0`) — built from day one for Keyboard, Controller, and Direct Finger-Follow Touch, featuring crisp HiDPI fullscreen, adaptive synthwave music, Fever x2 combo rushes, and magnetic Enzyme gems!*
 
 ---
 
@@ -57,7 +57,7 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 ---
 
 ### ✦ Controls (Keyboard, Controller & Phone)
-* **Move (4-Way with Turn-Snap corner buffering):** `WASD / Arrows` · `D-Pad / Left Stick` · `Virtual Pad / Swipe Trackpad`
+* **Move (4-Way with Turn-Snap corner buffering):** `WASD / Arrows` · `D-Pad / Left Stick` · `Drag anywhere on screen / Tap frame to auto-drive`
 * **Overdrive / Cut:** `Space / Shift` · `A / RT` · `BOOST Button` *(Toggle Modern Push-to-Dive vs. Classic Hold-to-Dive in Settings or `F2`!)*
 * **Clot Pulse (Brief Filament Shield):** `E / J / Ctrl` · `X / LB` · `CLOT Button`
 * **Pause / Settings / Field Guide:** `Esc / P` · `Start` · `PAUSE`
@@ -65,12 +65,14 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 ---
 
 ### ✦ Install Instructions
-* **Windows (64-bit):** Download `ImmuneVector_v0.3.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
+* **Browser (HTML5 / WebAssembly):** Click **Run game** directly on this page!
+* **Android (ARM64 APK):** Download `ImmuneVector_v0.4.0.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
+* **Windows (64-bit):** Download `ImmuneVector_v0.4.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
 
 ---
 
 ### ✦ Feedback Wanted!
-*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **First Drop (`v0.2.0`)** — drop a comment with feedback on difficulty, virus behavior, or roguelike upgrades you want to see next!
+*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.4.0`** release — drop a comment with feedback on difficulty, virus behavior, or roguelike upgrades you want to see next!
 
 ---
 
@@ -78,8 +80,9 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 * **Cover Image (`630×500`):** `store_kit/itch/immune_vector_cover_630x500.png`
 * **Studio Avatar (`512×512`):** `store_kit/itch/wonky_wolf_avatar_512x512.png`
 * **Build Files:**
-  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.3.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
-  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.3.0_Win64.zip`
+  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.4.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
+  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.4.0.apk` *(Platform: Android)*
+  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.4.0_Win64.zip` *(Platform: Windows)*
 * **Screenshots:**
   1. `store_kit/screenshots/01_title_menu.png`
   2. `store_kit/screenshots/02_action_viruses.png`
