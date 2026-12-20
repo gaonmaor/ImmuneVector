@@ -155,6 +155,8 @@
             let musicVol = 0.35, musicPitch = 1.0, musicPaused = false;
             let pendingMusic = null;
             let activeSfx = 0;
+            let tabSuspended = false;
+            let togglingFullscreen = false;
 
             function ensureCtx() {
                 if (ctx) return ctx;
@@ -217,11 +219,12 @@
             }
 
             const unlock = () => {
+                if (tabSuspended || document.hidden) return;
                 const c = ensureCtx();
                 if (!c) return;
                 if (c.state !== 'running') {
                     c.resume().then(() => {
-                        if (pendingMusic && !musicNode) {
+                        if (!tabSuspended && pendingMusic && !musicNode) {
                             startMusicInternal(pendingMusic.id, pendingMusic.gain, pendingMusic.pitch);
                         }
                     }).catch(() => { });
@@ -240,8 +243,32 @@
                         if (buf) buffers.set(id, buf);
                     } catch (_) { }
                 },
+                suspend() {
+                    try {
+                        tabSuspended = true;
+                        if (ctx && ctx.state === 'running') {
+                            ctx.suspend().catch(() => { });
+                        }
+                    } catch (_) { }
+                },
+                resume() {
+                    try {
+                        tabSuspended = false;
+                        if (document.hidden) return;
+                        if (ctx && ctx.state === 'suspended') {
+                            ctx.resume().then(() => {
+                                if (!tabSuspended && pendingMusic && !musicNode) {
+                                    startMusicInternal(pendingMusic.id, pendingMusic.gain, pendingMusic.pitch);
+                                }
+                            }).catch(() => { });
+                        } else if (ctx && pendingMusic && !musicNode) {
+                            startMusicInternal(pendingMusic.id, pendingMusic.gain, pendingMusic.pitch);
+                        }
+                    } catch (_) { }
+                },
                 playSfx(id, gain, pitch) {
                     try {
+                        if (tabSuspended || document.hidden) return;
                         const c = ensureCtx();
                         if (!c || c.state !== 'running' || activeSfx >= 16) return;
                         const buf = buffers.get(id);
@@ -263,6 +290,10 @@
                         const c = ensureCtx();
                         if (!c) return;
                         musicVol = gain; musicPitch = pitch || 1.0; musicPaused = false;
+                        if (tabSuspended || document.hidden) {
+                            pendingMusic = { id, gain, pitch: musicPitch };
+                            return;
+                        }
                         if (musicId === id && musicNode) {
                             this.setMusicState(gain, pitch, false);
                             return;
@@ -270,7 +301,7 @@
                         if (c.state !== 'running') {
                             pendingMusic = { id, gain, pitch: musicPitch };
                             c.resume().then(() => {
-                                if (pendingMusic && pendingMusic.id === id)
+                                if (!tabSuspended && pendingMusic && pendingMusic.id === id)
                                     startMusicInternal(id, musicVol, musicPitch);
                             }).catch(() => { });
                             return;
@@ -282,6 +313,7 @@
                     try {
                         musicVol = gain; musicPitch = pitch || 1.0; musicPaused = !!paused;
                         if (pendingMusic) { pendingMusic.gain = gain; pendingMusic.pitch = musicPitch; }
+                        if (tabSuspended || document.hidden) return;
                         if (!ctx || !musicGainNode || !musicNode) return;
                         const now = ctx.currentTime;
                         musicGainNode.gain.setTargetAtTime(musicPaused ? 0.0001 : Math.max(0.0001, gain), now, 0.05);
@@ -296,8 +328,42 @@
                 }
             };
 
+            window.__ivTabHidden = false;
+            window.__ivPauseRequested = false;
+            window.__ivConsumePauseRequest = function () {
+                const v = !!window.__ivPauseRequested;
+                window.__ivPauseRequested = false;
+                return v;
+            };
+            window.__ivIsTabHidden = function () {
+                return !!document.hidden;
+            };
+
+            const handleTabAway = () => {
+                window.__ivTabHidden = true;
+                window.__ivPauseRequested = true;
+                window.__ivWebAudio.suspend();
+            };
+            const handleTabBack = () => {
+                window.__ivTabHidden = !!document.hidden;
+                if (!document.hidden) {
+                    window.__ivWebAudio.resume();
+                }
+            };
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) handleTabAway();
+                else handleTabBack();
+            });
+            window.addEventListener('pagehide', handleTabAway);
+            window.addEventListener('blur', () => {
+                if (!togglingFullscreen) handleTabAway();
+            });
+            window.addEventListener('focus', handleTabBack);
+
             window.__ivToggleFullscreen = function () {
                 try {
+                    togglingFullscreen = true;
+                    setTimeout(() => { togglingFullscreen = false; }, 450);
                     const el = document.documentElement;
                     if (!document.fullscreenElement && !document.webkitFullscreenElement) {
                         if (el.requestFullscreen) el.requestFullscreen().catch(() => { });

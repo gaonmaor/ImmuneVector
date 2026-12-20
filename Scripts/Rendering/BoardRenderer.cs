@@ -106,7 +106,11 @@ namespace ImmuneVector.Rendering
             // 4: Lymphatic Nexus (Royal Ultraviolet / Neon Mint)
             (new Color(0.68f, 0.30f, 1.0f), new Color(0.38f, 1.0f, 0.82f), new Color(0.26f, 0.06f, 0.36f), new Color(0.024f, 0.010f, 0.048f), new Color(0.78f, 0.38f, 1.0f), new Color(0.36f, 0.98f, 0.86f)),
             // 5: Marrow Citadel (Molten Amber-Gold / Ivory-Gold)
-            (new Color(0.96f, 0.62f, 0.18f), new Color(1.0f, 0.92f, 0.64f), new Color(0.32f, 0.14f, 0.06f), new Color(0.034f, 0.018f, 0.012f), new Color(1.0f, 0.72f, 0.24f), new Color(1.0f, 0.92f, 0.58f))
+            (new Color(0.96f, 0.62f, 0.18f), new Color(1.0f, 0.92f, 0.64f), new Color(0.32f, 0.14f, 0.06f), new Color(0.034f, 0.018f, 0.012f), new Color(1.0f, 0.72f, 0.24f), new Color(1.0f, 0.92f, 0.58f)),
+            // 6: Hepatic Bio-Filter (Venomous Chartreuse / Molten Gold)
+            (new Color(0.44f, 0.88f, 0.18f), new Color(1.0f, 0.84f, 0.24f), new Color(0.14f, 0.28f, 0.06f), new Color(0.018f, 0.032f, 0.010f), new Color(0.62f, 1.0f, 0.28f), new Color(1.0f, 0.82f, 0.28f)),
+            // 7: Renal Core (Deep Sapphire / Iridescent Coral)
+            (new Color(0.20f, 0.72f, 1.0f), new Color(1.0f, 0.56f, 0.66f), new Color(0.08f, 0.18f, 0.38f), new Color(0.010f, 0.020f, 0.052f), new Color(0.38f, 0.92f, 1.0f), new Color(1.0f, 0.60f, 0.68f))
         };
 
         public void Initialize(GameSimulation sim)
@@ -413,6 +417,35 @@ namespace ImmuneVector.Rendering
                     AddCallout(gp, ev.Label, new Color(0.55f, 0.98f, 1.0f));
                     break;
 
+                case "life_up":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 5.0f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.65f,
+                        MaxRadiusCells = 30f,
+                        Color = new Color(1.0f, 0.34f, 0.58f, 0.95f)
+                    });
+                    SpawnBurst(gp, 24, new Color(1.0f, 0.52f, 0.68f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.88f, 0.92f));
+                    break;
+
+                case "cut_cancel":
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.36f,
+                        MaxRadiusCells = 12f,
+                        Color = new Color(0.38f, 0.96f, 1.0f, 0.72f)
+                    });
+                    AddCallout(gp, ev.Label, new Color(0.62f, 0.96f, 1.0f));
+                    break;
+
+                case "self_trap_block":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 2.5f);
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.84f, 0.36f));
+                    break;
+
                 case "mitosis_split":
                     _shockwaves.Add(new ShockwaveEffect
                     {
@@ -544,6 +577,15 @@ namespace ImmuneVector.Rendering
                 {
                     Vector2 rel = m.NormPos - new Vector2(0.5f, 0.48f);
                     m.NormPos += new Vector2(-rel.Y, rel.X) * (dt * 0.22f);
+                }
+                else if (_sim != null && _sim.ActiveBlueprint.Gimmick == OrganGimmick.BileTide)
+                {
+                    m.NormPos += new Vector2(m.NormVel.X * 0.45f, MathF.Abs(m.NormVel.Y) * 1.45f + 0.012f) * dt;
+                }
+                else if (_sim != null && _sim.ActiveBlueprint.Gimmick == OrganGimmick.OsmoticZones)
+                {
+                    Vector2 rel = m.NormPos - new Vector2(0.5f, 0.5f);
+                    m.NormPos += rel * (MathF.Sin(_timeSec * 0.9f) * dt * 0.08f) + m.NormVel * (dt * 0.65f);
                 }
                 else
                 {
@@ -748,7 +790,7 @@ namespace ImmuneVector.Rendering
                 Vec2 vd = boss.Velocity.Normalized();
                 sprite.Rotation = MathF.Atan2(vd.Y, vd.X) + Mathf.Pi * 0.5f;
             }
-            else if (boss.Kind == OrganBossKind.PrionCrystal || boss.Kind == OrganBossKind.CytokineTwins)
+            else if (boss.Kind == OrganBossKind.PrionCrystal || boss.Kind == OrganBossKind.CytokineTwins || boss.Kind == OrganBossKind.RenalColossus)
             {
                 sprite.Rotation = boss.PulsePhase * (boss.IsTwin ? -0.28f : 0.22f);
             }
@@ -935,6 +977,7 @@ namespace ImmuneVector.Rendering
                     BioNodeType.AntibodyLaser => (new Color(1.0f, 0.45f, 0.22f), "LASR"),
                     BioNodeType.LysosomeBomb => (new Color(0.88f, 0.36f, 1.0f), "BOMB"),
                     BioNodeType.BioTurret => (new Color(0.44f, 0.88f, 1.0f), "TURT"),
+                    BioNodeType.VitalCell => (new Color(1.0f, 0.28f, 0.54f), "+1 HP"),
                     _ => (Colors.White, "NODE")
                 };
 
@@ -942,6 +985,13 @@ namespace ImmuneVector.Rendering
                 BioVisualCraft.DrawSoftGlow(this, pos, r * 2.25f, new Color(col.R, col.G, col.B, 0.34f));
                 BioVisualCraft.DrawSoftRing(this, pos, r * 1.48f, new Color(col.R, col.G, col.B, 0.62f));
                 DrawHex(pos, r, node.PulsePhase * 0.35f, new Color(col.R * 0.38f, col.G * 0.38f, col.B * 0.45f, 0.88f), col);
+                if (node.Type == BioNodeType.VitalCell)
+                {
+                    float cr = r * 0.52f;
+                    Color crossCol = new Color(1.0f, 0.72f, 0.82f, 0.42f);
+                    DrawLine(pos + new Vector2(-cr, 0f), pos + new Vector2(cr, 0f), crossCol, MathF.Max(2.5f, unit * 0.62f), true);
+                    DrawLine(pos + new Vector2(0f, -cr), pos + new Vector2(0f, cr), crossCol, MathF.Max(2.5f, unit * 0.62f), true);
+                }
                 DrawCenteredText(this, pos, tag, Math.Max(10, (int)(unit * 1.25f)), Colors.White);
             }
 
@@ -1008,7 +1058,28 @@ namespace ImmuneVector.Rendering
                 DrawCenteredText(fp + new Vector2(0f, -unit * 3.2f), "FUSE!", Math.Max(11, (int)(unit * 1.4f)), new Color(1.0f, 0.48f, 0.62f));
             }
 
-            // All 5 Articulated Dark-Field Virus Species!
+            // Bio-Decoy lure beacon
+            if (_sim.ActiveDecoy != null)
+            {
+                Vector2 dp = ToScreen(_sim.ActiveDecoy.Position);
+                float dr = unit * (2.6f + 0.5f * MathF.Sin(_timeSec * 16f));
+                BioVisualCraft.DrawSoftGlow(this, dp, dr * 2.2f, new Color(0.28f, 1.0f, 0.88f, 0.45f));
+                BioVisualCraft.DrawSoftRing(this, dp, dr * 1.45f, new Color(0.42f, 1.0f, 0.92f, 0.92f));
+                DrawDiamond(dp, unit * 1.55f, _timeSec * 5f, Colors.White);
+                DrawCenteredText(this, dp + new Vector2(0f, -dr * 1.8f), "DECOY", Math.Max(10, (int)(unit * 1.25f)), new Color(0.48f, 1.0f, 0.92f));
+            }
+
+            // Mid-Slide Reinforcement Portal telegraph (Stage 6+)
+            if (_sim.MidWaveTelegraphTimer > 0f)
+            {
+                Vector2 mp = ToScreen(_sim.MidWavePortalPos);
+                float mr = unit * (4.6f + 1.2f * MathF.Sin(_timeSec * 20f));
+                BioVisualCraft.DrawSoftGlow(this, mp, mr * 2.1f, new Color(0.84f, 0.24f, 1.0f, 0.45f));
+                DrawArc(mp, mr, _timeSec * 6f, _timeSec * 6f + Mathf.Pi * 1.5f, 32, new Color(1.0f, 0.52f, 1.0f, 0.95f), 2.8f, true);
+                DrawCenteredText(this, mp + new Vector2(0f, -mr - 10f), "WAVE!", Math.Max(11, (int)(unit * 1.4f)), new Color(1.0f, 0.72f, 1.0f));
+            }
+
+            // All 8 Articulated Dark-Field Virus Species!
             foreach (var v in _sim.Viruses)
             {
                 DrawVirus(v, ToScreen(v.Position), unit, ToScreen);
@@ -1237,6 +1308,26 @@ namespace ImmuneVector.Rendering
                     DrawArc(vc, rr, _timeSec * (1.2f / k) + k, _timeSec * (1.2f / k) + k + Mathf.Pi * 1.3f, 36, new Color(0.72f, 0.34f, 1.0f, 0.20f / k), 2.2f, true);
                 }
             }
+            else if (_sim.ActiveBlueprint.Gimmick == OrganGimmick.BileTide && (_sim.BileSweep.IsTelegraphing || _sim.BileSweep.IsActive))
+            {
+                var sw = _sim.BileSweep;
+                float halfPx = sw.HalfWidthCells * unit;
+                Rect2 lane = sw.IsHorizontal
+                    ? new Rect2(frameRect.Position.X, frameRect.Position.Y + sw.BandPos * frameRect.Size.Y - halfPx, frameRect.Size.X, halfPx * 2f)
+                    : new Rect2(frameRect.Position.X + sw.BandPos * frameRect.Size.X - halfPx, frameRect.Position.Y, halfPx * 2f, frameRect.Size.Y);
+                if (sw.IsTelegraphing)
+                {
+                    float blink = 0.35f + 0.35f * MathF.Sin(_timeSec * 22f);
+                    DrawRect(lane, new Color(0.72f, 1.0f, 0.16f, 0.14f * blink), true);
+                    DrawRect(lane, new Color(0.84f, 1.0f, 0.22f, 0.72f * blink), false, 2.2f);
+                    DrawCenteredText(this, lane.GetCenter(), "BILE INCOMING", Math.Max(12, (int)(unit * 1.6f)), new Color(0.92f, 1.0f, 0.38f, 0.90f));
+                }
+                else
+                {
+                    DrawRect(lane, new Color(0.54f, 0.96f, 0.12f, 0.32f), true);
+                    DrawRect(lane, new Color(0.92f, 1.0f, 0.26f, 0.88f), false, 2.8f);
+                }
+            }
 
             // Render interactive Organ Gimmick Hazards!
             foreach (var h in _sim.Hazards)
@@ -1276,6 +1367,21 @@ namespace ImmuneVector.Rendering
                         DrawDiamond(hp, hr * 0.48f, -h.PulsePhase * 0.8f, Colors.White);
                         DrawCenteredText(this, hp + new Vector2(0f, -hr * 1.3f), "CRYSTAL", Math.Max(10, (int)(unit * 1.2f)), new Color(1.0f, 0.94f, 0.54f));
                         break;
+
+                    case StageHazardKind.BileVent:
+                        BioVisualCraft.DrawSoftGlow(this, hp, hr * 2.0f, new Color(0.66f, 1.0f, 0.16f, 0.44f));
+                        BioVisualCraft.DrawSoftRing(this, hp, hr * 1.40f, new Color(0.95f, 0.88f, 0.24f, 0.78f));
+                        DrawHex(hp, hr * 0.92f, h.PulsePhase * 0.3f, new Color(0.24f, 0.44f, 0.06f, 0.94f), new Color(0.78f, 1.0f, 0.22f));
+                        DrawCircle(hp, hr * 0.34f, new Color(1.0f, 0.92f, 0.28f));
+                        DrawCenteredText(this, hp + new Vector2(0f, -hr * 1.3f), "BILE VENT", Math.Max(10, (int)(unit * 1.2f)), new Color(0.86f, 1.0f, 0.34f));
+                        break;
+
+                    case StageHazardKind.PressureWell:
+                        BioVisualCraft.DrawSoftGlow(this, hp, hr * 1.32f, new Color(0.22f, 0.78f, 1.0f, 0.26f));
+                        DrawArc(hp, hr * 0.92f, _timeSec * 0.8f, _timeSec * 0.8f + Mathf.Pi * 1.6f, 36, new Color(0.45f, 0.92f, 1.0f, 0.62f), 2.2f, true);
+                        DrawArc(hp, hr * 0.58f, -_timeSec * 1.2f, -_timeSec * 1.2f + Mathf.Pi * 1.4f, 28, new Color(1.0f, 0.60f, 0.70f, 0.55f), 1.8f, true);
+                        DrawCenteredText(this, hp, "SLOW WELL", Math.Max(10, (int)(unit * 1.15f)), new Color(0.68f, 0.96f, 1.0f, 0.86f));
+                        break;
                 }
             }
         }
@@ -1300,8 +1406,12 @@ namespace ImmuneVector.Rendering
 
             float cx = box.Position.X + bw * 0.5f;
             DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.28f), bp.SectorTitle, Math.Clamp((int)(unit * 2.5f), 16, 24), new Color(0.45f, 0.98f, 1.0f, alpha));
-            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.56f), $"BOSS: {bp.BossBannerSummary()}  |  {bp.GimmickTitle}", Math.Clamp((int)(unit * 1.65f), 12, 16), new Color(1.0f, 0.88f, 0.38f, alpha));
-            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.82f), bp.GimmickHint, Math.Clamp((int)(unit * 1.4f), 11, 14), new Color(0.88f, 0.95f, 1.0f, alpha * 0.92f));
+            string subLine = bp.Mutator != StageMutator.None
+                ? $"BOSS: {bp.BossBannerSummary()}  |  {bp.GimmickTitle}  |  {bp.MutatorTitle}"
+                : $"BOSS: {bp.BossBannerSummary()}  |  {bp.GimmickTitle}";
+            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.56f), subLine, Math.Clamp((int)(unit * 1.55f), 11, 15), new Color(1.0f, 0.88f, 0.38f, alpha));
+            string hintLine = bp.Mutator != StageMutator.None ? $"{bp.GimmickHint} [{bp.MutatorHint}]" : bp.GimmickHint;
+            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.82f), hintLine, Math.Clamp((int)(unit * 1.35f), 10, 14), new Color(0.88f, 0.95f, 1.0f, alpha * 0.92f));
         }
 
         private void DrawKillSpotlight(CanvasItem ci, Rect2 frameRect, KillInfo kill, float unit, Func<Vec2, Vector2> toScreen)
@@ -1368,11 +1478,14 @@ namespace ImmuneVector.Rendering
                 ? new Color(0.45f, 0.94f, 1.0f)
                 : v.Kind switch
                 {
-                    VirusKind.SporeMite    => new Color(1.0f, 0.26f, 0.76f),
-                    VirusKind.PhageHunter  => new Color(1.0f, 0.48f, 0.16f),
-                    VirusKind.Spitter      => new Color(0.42f, 1.0f, 0.24f),
-                    VirusKind.MitosisBlob  => new Color(0.76f, 0.36f, 1.0f),
-                    VirusKind.NecroCreeper => new Color(1.0f, 0.26f, 0.34f),
+                    VirusKind.SporeMite      => new Color(1.0f, 0.26f, 0.76f),
+                    VirusKind.PhageHunter    => new Color(1.0f, 0.48f, 0.16f),
+                    VirusKind.Spitter        => new Color(0.42f, 1.0f, 0.24f),
+                    VirusKind.MitosisBlob    => new Color(0.76f, 0.36f, 1.0f),
+                    VirusKind.NecroCreeper   => new Color(1.0f, 0.26f, 0.34f),
+                    VirusKind.CarapaceCoccus => new Color(0.32f, 0.92f, 1.0f),
+                    VirusKind.PhaseLancer    => new Color(0.84f, 0.36f, 1.0f),
+                    VirusKind.BroodCarrier   => new Color(1.0f, 0.56f, 0.26f),
                     _ => new Color(0.95f, 0.4f, 0.8f)
                 };
 
@@ -1398,6 +1511,26 @@ namespace ImmuneVector.Rendering
             {
                 BioVisualCraft.DrawSoftRing(this, pos, r * 2.15f, new Color(0.74f, 1.0f, 0.38f, 0.94f));
             }
+            else if (v.Kind == VirusKind.CarapaceCoccus && v.TelegraphTimer > 0f)
+            {
+                float charge = Math.Clamp(1f - v.TelegraphTimer / 0.85f, 0f, 1f);
+                DrawArc(pos, unit * 8.2f * (0.4f + 0.6f * charge), 0f, Mathf.Tau, 36, new Color(1.0f, 0.78f, 0.22f, 0.85f), 2.6f, true);
+            }
+            else if (v.Kind == VirusKind.CarapaceCoccus && v.ShockRingTimer > 0f)
+            {
+                float alpha = Math.Clamp(v.ShockRingTimer / 0.45f, 0f, 1f);
+                BioVisualCraft.DrawSoftRing(this, pos, v.ShockRingRadius * unit, new Color(1.0f, 0.62f, 0.22f, alpha));
+            }
+            else if (v.Kind == VirusKind.PhaseLancer && v.TelegraphTimer > 0f)
+            {
+                Vector2 wt = toScreen(v.WarpTarget);
+                DrawLine(pos, wt, new Color(0.86f, 0.42f, 1.0f, 0.75f), 2.0f, true);
+                BioVisualCraft.DrawSoftRing(this, wt, r * 1.4f, new Color(0.42f, 0.96f, 1.0f, 0.88f));
+            }
+            else if (v.Kind == VirusKind.BroodCarrier && v.TelegraphTimer > 0f)
+            {
+                BioVisualCraft.DrawSoftRing(this, pos, r * 2.25f, new Color(1.0f, 0.48f, 0.68f, 0.92f));
+            }
 
             // Articulated trailing glowing worm segments behind painted Necro Worm head!
             if (v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 1)
@@ -1420,21 +1553,27 @@ namespace ImmuneVector.Rendering
                 float velAng = MathF.Atan2(dirVec.Y, dirVec.X);
                 float rot = v.Kind switch
                 {
-                    VirusKind.SporeMite    => velAng,
-                    VirusKind.NecroCreeper => velAng,
-                    VirusKind.PhageHunter  => velAng + Mathf.Pi * 0.5f,
-                    VirusKind.Spitter      => -v.WobblePhase * 0.24f,
-                    VirusKind.MitosisBlob  => v.WobblePhase * 0.20f,
+                    VirusKind.SporeMite      => velAng,
+                    VirusKind.NecroCreeper   => velAng,
+                    VirusKind.PhaseLancer    => velAng,
+                    VirusKind.PhageHunter    => velAng + Mathf.Pi * 0.5f,
+                    VirusKind.Spitter        => -v.WobblePhase * 0.24f,
+                    VirusKind.MitosisBlob    => v.WobblePhase * 0.20f,
+                    VirusKind.CarapaceCoccus => v.WobblePhase * 0.16f,
+                    VirusKind.BroodCarrier   => -v.WobblePhase * 0.10f,
                     _ => 0f
                 };
 
                 float scaleFactor = v.Kind switch
                 {
-                    VirusKind.SporeMite    => 3.7f,
-                    VirusKind.PhageHunter  => 3.5f,
-                    VirusKind.Spitter      => 3.35f * (v.TelegraphTimer > 0f ? 1.18f : 1.0f),
-                    VirusKind.MitosisBlob  => 3.35f,
-                    VirusKind.NecroCreeper => 3.25f,
+                    VirusKind.SporeMite      => 3.7f,
+                    VirusKind.PhageHunter    => 3.5f,
+                    VirusKind.Spitter        => 3.35f * (v.TelegraphTimer > 0f ? 1.18f : 1.0f),
+                    VirusKind.MitosisBlob    => 3.35f,
+                    VirusKind.NecroCreeper   => 3.25f,
+                    VirusKind.CarapaceCoccus => 3.35f,
+                    VirusKind.PhaseLancer    => 3.85f,
+                    VirusKind.BroodCarrier   => 3.25f * (v.TelegraphTimer > 0f ? 1.14f : 1.0f),
                     _ => 3.3f
                 };
 
@@ -1494,6 +1633,8 @@ namespace ImmuneVector.Rendering
                             OrganBossKind.MyelinWeaver  => new Color(0.28f, 0.78f, 1.0f),
                             OrganBossKind.CytokineTwins => new Color(0.96f, 0.28f, 0.88f),
                             OrganBossKind.PrionCrystal  => new Color(1.0f, 0.76f, 0.22f),
+                            OrganBossKind.HepaticHydra  => new Color(0.56f, 1.0f, 0.22f),
+                            OrganBossKind.RenalColossus => new Color(0.28f, 0.88f, 1.0f),
                             _ => _sim.IsBossEnraged ? new Color(1.0f, 0.12f, 0.28f) : new Color(1.0f, 0.20f, 0.54f)
                         };
 
@@ -1561,20 +1702,21 @@ namespace ImmuneVector.Rendering
                         : new Color(1.0f, 0.26f, 0.34f, 0.96f);
                 DrawArc(pos, r * 1.88f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + Mathf.Tau * ratio, 28, shieldCol, 3.0f, true);
 
-                if (ratio <= 0.25f && !_sim.IsInHitFreeze)
+                if (!_sim.IsPerimeterSafe && ratio <= 0.25f && !_sim.IsInHitFreeze)
                 {
                     DrawCenteredText(this, pos + new Vector2(0f, -r * 2.4f), "SHIELD LOW!", Math.Max(10, (int)(unit * 1.35f)), new Color(1.0f, 0.42f, 0.48f));
                 }
             }
-            else if (!p.IsCutting && p.Shield <= 0f && !_sim.IsInHitFreeze)
+            else if (!_sim.IsPerimeterSafe && !p.IsCutting && p.Shield <= 0f && !_sim.IsInHitFreeze)
             {
                 DrawCenteredText(this, pos + new Vector2(0f, -r * 2.4f), "0% SHIELD!", Math.Max(10, (int)(unit * 1.35f)), new Color(1.0f, 0.26f, 0.36f));
             }
 
-            if (p.IsFilamentShielded)
+            if (p.IsFilamentShielded || _sim.IsPhaseDashing)
             {
-                BioVisualCraft.DrawSoftGlow(this, pos, r * 2.5f, new Color(0.24f, 1.0f, 0.78f, 0.42f));
-                DrawArc(pos, r * 2.05f, 0f, Mathf.Tau, 28, new Color(0.32f, 1.0f, 0.82f, 0.98f), 2.8f, true);
+                Color sCol = _sim.IsPhaseDashing ? new Color(0.76f, 0.42f, 1.0f) : new Color(0.24f, 1.0f, 0.78f);
+                BioVisualCraft.DrawSoftGlow(this, pos, r * 2.5f, new Color(sCol.R, sCol.G, sCol.B, 0.48f));
+                DrawArc(pos, r * 2.05f, 0f, Mathf.Tau, 28, new Color(sCol.R, sCol.G, sCol.B, 0.98f), 2.8f, true);
             }
         }
 

@@ -63,11 +63,14 @@ namespace ImmuneVector.Audio
 
         public void SetSuspended(bool suspended)
         {
+            if (_suspended == suspended) return;
             _suspended = suspended;
             if (IsWeb)
             {
                 if (suspended)
-                    JavaScriptBridge.Eval("window.__ivWebAudio&&window.__ivWebAudio.stopMusic();");
+                    JavaScriptBridge.Eval("window.__ivWebAudio&&window.__ivWebAudio.suspend();");
+                else
+                    JavaScriptBridge.Eval("window.__ivWebAudio&&window.__ivWebAudio.resume();");
                 return;
             }
             if (_musicPlayer != null)
@@ -96,6 +99,8 @@ namespace ImmuneVector.Audio
 
         public void SetMusicState(bool inGameplay, bool paused, bool fever, bool enraged, bool splashActive, float stagePitch = 1.0f)
         {
+            if (_suspended) return;
+
             if (IsWeb)
             {
                 if (splashActive || _musicMuted)
@@ -161,7 +166,7 @@ namespace ImmuneVector.Audio
 
         public void Play(string name, float volumeDb = -6f, float pitchScale = 1.0f)
         {
-            if (SfxMuted) return;
+            if (SfxMuted || _suspended) return;
 
             if (IsWeb)
             {
@@ -193,6 +198,7 @@ namespace ImmuneVector.Audio
             RegisterClip("graze", SynthTonePcm(0.075f, 1480f, 2240f, 0.24f, wave: 1));
             RegisterClip("fever_start", SynthArpPcm(0.45f, FeverArpFreqs, 0.38f));
             RegisterClip("bionode_pickup", SynthArpPcm(0.32f, BioNodeArpFreqs, 0.34f));
+            RegisterClip("life_up", SynthArpPcm(0.46f, FeverArpFreqs, 0.40f));
             RegisterClip("lysosome_bomb", SynthLysosomePcm(0.55f));
             RegisterClip("laser_shot", SynthTonePcm(0.075f, 1280f, 460f, 0.22f, wave: 1));
             RegisterClip("turret_fire", SynthTonePcm(0.085f, 980f, 380f, 0.20f, wave: 0));

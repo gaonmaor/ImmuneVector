@@ -7,7 +7,7 @@ uniform float cryo_factor = 0.0;
 uniform float witch_factor = 0.0;
 uniform float heartbeat_amt = 0.0;
 uniform float current_dir = 0.0;
-uniform int biome_id = 0; // 0=Cardiac, 1=Vascular, 2=Pulmonary, 3=Neural, 4=Lymphatic, 5=Marrow
+uniform int biome_id = 0; // 0=Cardiac, 1=Vascular, 2=Pulmonary, 3=Neural, 4=Lymphatic, 5=Marrow, 6=Hepatic, 7=Renal
 uniform vec2 player_uv = vec2(0.5, 0.95);
 uniform float player_cutting = 0.0;
 uniform vec2 cut_wave_origin = vec2(0.5, 0.5);
@@ -75,12 +75,25 @@ vec3 computeHealthyTissue(vec2 uv) {
         float swirl = sin(p.x * 1.8 + cos(p.y * 1.8 + time_sec * 0.85) * 1.8);
         float rings = smoothstep(0.30, 0.90, abs(swirl));
         col = mix(tissue_primary * 0.26, mix(tissue_primary, tissue_secondary, 0.52), rings * 0.78);
-    } else {
+    } else if (biome_id == 5) {
         // 5: MARROW — Golden trabecular spongy bone lattice with glowing stem cells
         float mesh = hexPattern(wuv * 22.0);
         float wave = 0.5 + 0.5 * sin(wuv.x * 13.3 - wuv.y * 12.0 + time_sec * 1.6);
         col = mix(tissue_primary * 0.30, tissue_primary * 0.78, wave);
         col = mix(col, tissue_secondary * 1.12, mesh * 0.54);
+    } else if (biome_id == 6) {
+        // 6: HEPATIC — Polygonal liver lobules with glowing chartreuse-gold bile ducts
+        float lob = hexPattern(wuv * 13.5);
+        float wave = 0.5 + 0.5 * sin(wuv.x * 10.5 + sin(wuv.y * 8.0 + time_sec * 1.2) * 1.5);
+        col = mix(tissue_primary * 0.28, tissue_primary * 0.76, wave);
+        col = mix(col, tissue_secondary * 1.06, lob * 0.58);
+    } else {
+        // 7: RENAL — Concentric nephron filtration rings in sapphire & coral glow
+        vec2 p = (wuv - vec2(0.5)) * 11.0;
+        float ring = 0.5 + 0.5 * sin(length(p) * 3.1 - time_sec * 2.2);
+        float mesh = hexPattern(wuv * 18.0);
+        col = mix(tissue_primary * 0.26, tissue_primary * 0.78, ring);
+        col = mix(col, tissue_secondary * 1.05, mesh * 0.48);
     }
 
     vec2 cellId = floor(wuv * 22.0);
@@ -140,12 +153,27 @@ vec3 computeInfectedMass(vec2 uv) {
         float coreGlow = exp(-r * r * 12.0);
         col = mix(void_tint, infected_tint * 0.62, spiral * 0.46 + 0.12);
         col += vec3(0.58, 0.22, 0.92) * coreGlow * 0.28;
-    } else {
+    } else if (biome_id == 5) {
         // 5: MARROW — Rich obsidian-amber trabecular bone caverns with drifting warm embers!
         float mesh = hexPattern(wuv * 12.5);
         float glow = 0.5 + 0.5 * sin(wuv.x * 7.5 + time_sec * 0.55) * cos(wuv.y * 8.0 - time_sec * 0.45);
         col = mix(void_tint, infected_tint * 0.62, glow * 0.42 + 0.18);
         col += vec3(0.86, 0.46, 0.12) * mesh * 0.22;
+    } else if (biome_id == 6) {
+        // 6: HEPATIC — Venomous emerald-chartreuse lobule lattice with flowing golden bile channels
+        float lob = hexPattern(wuv * 9.5);
+        float bileFlow = 0.5 + 0.5 * sin(wuv.y * 12.0 + sin(wuv.x * 7.0 + time_sec * 0.9) * 1.6 - time_sec * 1.2);
+        col = mix(void_tint, infected_tint * 0.62, bileFlow * 0.44 + 0.16);
+        col += vec3(0.46, 0.86, 0.14) * lob * 0.24;
+    } else {
+        // 7: RENAL — Deep sapphire filtration chambers with concentric coral hydrostatic pulses
+        vec2 rel = (uv - vec2(0.5, 0.5)) * s;
+        float r = length(rel);
+        float filterRing = smoothstep(0.55, 0.96, 0.5 + 0.5 * sin(r * 24.0 - time_sec * 1.8));
+        float lattice = hexPattern(wuv * 11.0);
+        col = mix(void_tint, infected_tint * 0.62, 0.24 + filterRing * 0.22);
+        col += vec3(0.18, 0.68, 0.98) * filterRing * 0.20;
+        col += vec3(0.95, 0.48, 0.56) * lattice * 0.14;
     }
 
     // Subtle microscope dark-field bokeh dust

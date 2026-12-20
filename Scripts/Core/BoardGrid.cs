@@ -268,6 +268,75 @@ namespace ImmuneVector.Core
             _bfsQueue[tail++] = idx;
         }
 
+        private void TryEnqueueInfected(int x, int y, ref int tail)
+        {
+            if (!InBounds(x, y)) return;
+            int idx = Index(x, y);
+            if (_bfsVisited[idx] || _cells[idx] != CellState.Infected) return;
+            _bfsVisited[idx] = true;
+            _bfsQueue[tail++] = idx;
+        }
+
+        /// <summary>
+        /// Checks whether stepping from currentPos onto nextPos while cutting still leaves
+        /// a walkable Infected path back to any Safe cell (preventing self-trapped pockets).
+        /// </summary>
+        public bool CanReachSafeAfterStepping(GridPoint currentPos, GridPoint nextPos)
+        {
+            if (!InBounds(nextPos)) return false;
+            if (IsSafe(nextPos)) return true;
+
+            if (IsSafe(nextPos.X + 1, nextPos.Y) || IsSafe(nextPos.X - 1, nextPos.Y) ||
+                IsSafe(nextPos.X, nextPos.Y + 1) || IsSafe(nextPos.X, nextPos.Y - 1))
+                return true;
+
+            bool nearOtherTrail = false;
+            for (int dy = -1; dy <= 1 && !nearOtherTrail; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    int nx = nextPos.X + dx;
+                    int ny = nextPos.Y + dy;
+                    if (nx == currentPos.X && ny == currentPos.Y) continue;
+                    if (IsTrail(nx, ny))
+                    {
+                        nearOtherTrail = true;
+                        break;
+                    }
+                }
+            }
+            if (!nearOtherTrail) return true;
+
+            Array.Clear(_bfsVisited, 0, _bfsVisited.Length);
+            _bfsVisited[Index(nextPos.X, nextPos.Y)] = true;
+            int head = 0;
+            int tail = 0;
+
+            TryEnqueueInfected(nextPos.X + 1, nextPos.Y, ref tail);
+            TryEnqueueInfected(nextPos.X - 1, nextPos.Y, ref tail);
+            TryEnqueueInfected(nextPos.X, nextPos.Y + 1, ref tail);
+            TryEnqueueInfected(nextPos.X, nextPos.Y - 1, ref tail);
+
+            while (head < tail)
+            {
+                int curr = _bfsQueue[head++];
+                int cx = curr % Width;
+                int cy = curr / Width;
+
+                if (IsSafe(cx + 1, cy) || IsSafe(cx - 1, cy) ||
+                    IsSafe(cx, cy + 1) || IsSafe(cx, cy - 1))
+                    return true;
+
+                TryEnqueueInfected(cx + 1, cy, ref tail);
+                TryEnqueueInfected(cx - 1, cy, ref tail);
+                TryEnqueueInfected(cx, cy + 1, ref tail);
+                TryEnqueueInfected(cx, cy - 1, ref tail);
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Computes the exact shortest-path cardinal step along walkable perimeter cells from start toward target.
         /// Runs a fast zero-alloc reverse BFS from target to start strictly over perimeter cells.

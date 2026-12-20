@@ -87,6 +87,9 @@ namespace ImmuneVector.Core
         public float ActionTimer;
         public float TelegraphTimer;
         public Vec2 TargetDir;
+        public Vec2 WarpTarget;
+        public float ShockRingTimer;
+        public float ShockRingRadius;
         public int Generation; // For MitosisBlob (0 = can split once, 1 = daughter)
         public int Hp = 1;
         public bool IsElite;
@@ -137,6 +140,25 @@ namespace ImmuneVector.Core
         public GridPoint Cell;
         public Vec2 Position;
         public float PulsePhase;
+    }
+
+    public sealed class BioDecoyEntity
+    {
+        public Vec2 Position;
+        public float LifeTimer = 2.4f;
+        public float MaxLife = 2.4f;
+    }
+
+    public sealed class BileSweepState
+    {
+        public bool IsHorizontal;
+        public float BandPos;       // Normalized 0..1 position across board
+        public float HalfWidthCells = 5.5f;
+        public float CooldownTimer = 6.5f;
+        public float TelegraphTimer;
+        public float ActiveTimer;
+        public bool IsTelegraphing => TelegraphTimer > 0f;
+        public bool IsActive => TelegraphTimer <= 0f && ActiveTimer > 0f;
     }
 
     public sealed class ViralFuse

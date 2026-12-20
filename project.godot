@@ -8,7 +8,7 @@ config_version=5
 
 config/name="Immune Vector"
 config/description="A modern bioluminescent microscopic Volfied action-roguelike by Wonky Wolf Games."
-config/version="0.7.0"
+config/version="0.8.0"
 run/main_scene="res://Main.tscn"
 run/max_fps.mobile=60
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")

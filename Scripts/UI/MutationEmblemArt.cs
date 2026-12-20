@@ -107,6 +107,24 @@ namespace ImmuneVector.UI
                 case MutationId.BioMagnet:
                     DrawBioMagnet(c, r);
                     break;
+                case MutationId.StemRepair:
+                    DrawStemRepair(c, r);
+                    break;
+                case MutationId.PhaseDash:
+                    DrawPhaseDash(c, r);
+                    break;
+                case MutationId.ChainLysis:
+                    DrawChainLysis(c, r);
+                    break;
+                case MutationId.BioDecoy:
+                    DrawBioDecoy(c, r);
+                    break;
+                case MutationId.ReaperEdge:
+                    DrawReaperEdge(c, r);
+                    break;
+                case MutationId.StaticWeb:
+                    DrawStaticWeb(c, r);
+                    break;
             }
 
             // Crisp beveled inner frame border
@@ -357,6 +375,70 @@ namespace ImmuneVector.UI
             DrawHex(c + new Vector2(0, -r * (0.48f - wave * 0.22f)), r * 0.32f, _time, new Color(gold.R, gold.G, gold.B, 0.88f), Colors.White);
         }
 
+        private void DrawStemRepair(Vector2 c, float r)
+        {
+            Color col = new Color(0.34f, 1.0f, 0.68f);
+            float p = 1f + 0.08f * MathF.Sin(_time * 4f);
+            DrawHex(c, r * 0.92f * p, _time * 0.25f, new Color(0.06f, 0.28f, 0.20f, 0.92f), col);
+            DrawRect(new Rect2(c.X - r * 0.16f, c.Y - r * 0.52f, r * 0.32f, r * 1.04f), col, true);
+            DrawRect(new Rect2(c.X - r * 0.52f, c.Y - r * 0.16f, r * 1.04f, r * 0.32f), col, true);
+            DrawCircle(c, r * 0.14f, Colors.White);
+        }
+
+        private void DrawPhaseDash(Vector2 c, float r)
+        {
+            Color col = new Color(0.78f, 0.44f, 1.0f);
+            for (int i = 2; i >= 0; i--)
+            {
+                Vector2 off = new Vector2(-i * r * 0.42f + r * 0.25f, 0f);
+                DrawDiamond(c + off, r * (0.68f - i * 0.14f), 0f, new Color(col.R, col.G, col.B, 0.92f - i * 0.26f));
+            }
+            DrawLine(c + new Vector2(-r * 1.15f, -r * 0.3f), c + new Vector2(r * 0.6f, -r * 0.3f), new Color(0.45f, 0.96f, 1.0f, 0.8f), 2.2f);
+            DrawLine(c + new Vector2(-r * 1.15f, r * 0.3f), c + new Vector2(r * 0.6f, r * 0.3f), new Color(0.45f, 0.96f, 1.0f, 0.8f), 2.2f);
+        }
+
+        private void DrawChainLysis(Vector2 c, float r)
+        {
+            Color col = new Color(1.0f, 0.58f, 0.24f);
+            Vector2[] nodes = { c + new Vector2(-r * 0.72f, -r * 0.48f), c + new Vector2(r * 0.72f, -r * 0.42f), c + new Vector2(0f, r * 0.76f) };
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                DrawLine(c, nodes[i], new Color(0.45f, 0.96f, 1.0f, 0.86f), 2.2f);
+                DrawCircle(nodes[i], r * 0.24f, col);
+            }
+            DrawCircle(c, r * 0.38f * (1f + 0.1f * MathF.Sin(_time * 6f)), Colors.White);
+        }
+
+        private void DrawBioDecoy(Vector2 c, float r)
+        {
+            Color col = new Color(0.32f, 1.0f, 0.88f);
+            float pulse = (MathF.Sin(_time * 5f) * 0.5f + 0.5f);
+            DrawArc(c, r * (0.55f + pulse * 0.65f), 0f, Mathf.Tau, 28, new Color(col.R, col.G, col.B, 0.85f - pulse * 0.55f), 2.4f, true);
+            DrawDiamond(c, r * 0.56f, _time * 1.8f, col);
+            DrawDiamond(c, r * 0.26f, -_time * 2.5f, Colors.White);
+        }
+
+        private void DrawReaperEdge(Vector2 c, float r)
+        {
+            Color col = new Color(1.0f, 0.32f, 0.48f);
+            DrawArc(c + new Vector2(0f, r * 0.15f), r * 0.95f, Mathf.Pi * 1.05f, Mathf.Pi * 1.95f, 32, col, 6.0f, true);
+            DrawArc(c + new Vector2(0f, r * 0.15f), r * 0.95f, Mathf.Pi * 1.08f, Mathf.Pi * 1.92f, 32, new Color(1.0f, 0.88f, 0.42f), 2.2f, true);
+            DrawLine(c + new Vector2(-r * 0.8f, r * 0.72f), c + new Vector2(r * 0.68f, -r * 0.68f), Colors.White, 2.5f);
+        }
+
+        private void DrawStaticWeb(Vector2 c, float r)
+        {
+            Color col = new Color(0.45f, 0.94f, 1.0f);
+            DrawHex(c, r * 0.98f, _time * 0.15f, new Color(0.05f, 0.16f, 0.34f, 0.7f), col);
+            DrawHex(c, r * 0.56f, -_time * 0.2f, new Color(0.05f, 0.16f, 0.34f, 0.4f), new Color(1.0f, 0.88f, 0.38f, 0.85f));
+            for (int i = 0; i < 6; i++)
+            {
+                float a = _time * 0.15f + i * (Mathf.Tau / 6f);
+                DrawLine(c, c + new Vector2(MathF.Cos(a), MathF.Sin(a)) * (r * 0.98f), new Color(col.R, col.G, col.B, 0.55f), 1.5f);
+            }
+            DrawCircle(c, r * 0.18f, Colors.White);
+        }
+
         private void DrawHex(Vector2 center, float radius, float rot, Color fill, Color stroke)
         {
             var pts = new Vector2[6];
@@ -397,6 +479,12 @@ namespace ImmuneVector.UI
             MutationId.LeechShield     => new Color(0.32f, 0.98f, 0.86f),
             MutationId.LaserMatrix     => new Color(1.0f, 0.52f, 0.22f),
             MutationId.BioMagnet       => new Color(0.45f, 0.94f, 1.0f),
+            MutationId.StemRepair      => new Color(0.34f, 1.0f, 0.68f),
+            MutationId.PhaseDash       => new Color(0.78f, 0.44f, 1.0f),
+            MutationId.ChainLysis      => new Color(1.0f, 0.58f, 0.24f),
+            MutationId.BioDecoy        => new Color(0.32f, 1.0f, 0.88f),
+            MutationId.ReaperEdge      => new Color(1.0f, 0.32f, 0.48f),
+            MutationId.StaticWeb       => new Color(0.45f, 0.94f, 1.0f),
             _ => new Color(0.42f, 0.96f, 1.0f)
         };
     }

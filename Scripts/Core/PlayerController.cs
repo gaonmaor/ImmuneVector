@@ -11,6 +11,7 @@ namespace ImmuneVector.Core
         public CardinalDir ActiveMoveDir { get; private set; } = CardinalDir.None;
         public bool IsCutting { get; private set; }
         public bool IsOverdriveActive { get; private set; }
+        public bool BlockedBySelfTrap { get; private set; }
         public float Shield { get; private set; }
         public float InvulnerableTimer { get; private set; }
         public float ClotPulseTimer { get; private set; }
@@ -42,6 +43,7 @@ namespace ImmuneVector.Core
             ActiveMoveDir = CardinalDir.None;
             IsCutting = false;
             IsOverdriveActive = false;
+            BlockedBySelfTrap = false;
             Shield = config.MaxShield;
             InvulnerableTimer = 1.5f;
             ClotPulseTimer = 0f;
@@ -66,6 +68,7 @@ namespace ImmuneVector.Core
             _prevGridPos = GridPos;
             VisualPos = new Vec2(GridPos.X + 0.5f, GridPos.Y + 0.5f);
             IsCutting = false;
+            BlockedBySelfTrap = false;
             IdleWhileCuttingSec = 0f;
             FrameTarget = null;
             ActiveMoveDir = CardinalDir.None;
@@ -75,6 +78,26 @@ namespace ImmuneVector.Core
             _stepProgress = 1f;
             Shield = config.MaxShield;
             InvulnerableTimer = 2.0f;
+        }
+
+        public void CancelCutToSafety(BoardGrid board)
+        {
+            if (!IsCutting) return;
+            board.ClearTrailToInfected(TrailCells);
+            GridPos = board.FindNearestPerimeterCell(TrailOrigin);
+            _prevGridPos = GridPos;
+            VisualPos = new Vec2(GridPos.X + 0.5f, GridPos.Y + 0.5f);
+            IsCutting = false;
+            IsOverdriveActive = false;
+            BlockedBySelfTrap = false;
+            IdleWhileCuttingSec = 0f;
+            FrameTarget = null;
+            ActiveMoveDir = CardinalDir.None;
+            _bufferedDir = CardinalDir.None;
+            _bufferTimer = 0f;
+            _stepAccumulator = 0f;
+            _stepProgress = 1f;
+            InvulnerableTimer = MathF.Max(InvulnerableTimer, 0.30f);
         }
 
         public void SnapToSafePerimeter(BoardGrid board)
@@ -172,6 +195,7 @@ namespace ImmuneVector.Core
             cutCompleted = false;
             turnedCorner = false;
             abilityActivated = false;
+            BlockedBySelfTrap = false;
 
             if (InvulnerableTimer > 0f) InvulnerableTimer = MathF.Max(0f, InvulnerableTimer - dt);
             if (ClotPulseTimer > 0f) ClotPulseTimer = MathF.Max(0f, ClotPulseTimer - dt);
@@ -294,6 +318,13 @@ namespace ImmuneVector.Core
             if (IsCutting && !movedAnyStep)
             {
                 IdleWhileCuttingSec += dt;
+                CardinalDir intended = _bufferedDir != CardinalDir.None ? _bufferedDir : input.MoveDir;
+                if (intended != CardinalDir.None && intended != GridPoint.Opposite(ActiveMoveDir))
+                {
+                    GridPoint next = GridPos.Step(intended);
+                    if (board.IsInfected(next) && !board.CanReachSafeAfterStepping(GridPos, next))
+                        BlockedBySelfTrap = true;
+                }
             }
             else if (!IsCutting)
             {
@@ -364,7 +395,7 @@ namespace ImmuneVector.Core
             if (ActiveMoveDir != CardinalDir.None && dir == GridPoint.Opposite(ActiveMoveDir))
                 return false;
 
-            if (board.IsInfected(next)) return true;
+            if (board.IsInfected(next)) return board.CanReachSafeAfterStepping(GridPos, next);
             if (board.IsSafe(next)) return true;
 
             // Cannot walk onto own trail.

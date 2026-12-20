@@ -19,6 +19,9 @@ namespace ImmuneVector.Rendering
         public static Texture2D? VirusSpitter { get; private set; }
         public static Texture2D? VirusMitosisBlob { get; private set; }
         public static Texture2D? VirusNecroWorm { get; private set; }
+        public static Texture2D? VirusCarapaceCoccus { get; private set; }
+        public static Texture2D? VirusPhaseLancer { get; private set; }
+        public static Texture2D? VirusBroodCarrier { get; private set; }
 
         public static Texture2D? BossCardiacApex { get; private set; }
         public static Texture2D? BossVascularLeech { get; private set; }
@@ -26,6 +29,8 @@ namespace ImmuneVector.Rendering
         public static Texture2D? BossMyelinWeaver { get; private set; }
         public static Texture2D? BossCytokineTwin { get; private set; }
         public static Texture2D? BossPrionCrystal { get; private set; }
+        public static Texture2D? BossHepaticHydra { get; private set; }
+        public static Texture2D? BossRenalColossus { get; private set; }
 
         public static Shader? LivingSpriteShader { get; private set; }
 
@@ -42,6 +47,9 @@ namespace ImmuneVector.Rendering
             VirusSpitter     = LoadTex("res://Assets/Sprites/entities/virus_corona_spitter.png");
             VirusMitosisBlob = LoadTex("res://Assets/Sprites/entities/virus_mitosis_amoeba.png");
             VirusNecroWorm   = LoadTex("res://Assets/Sprites/entities/virus_necro_worm.png");
+            VirusCarapaceCoccus = LoadTex("res://Assets/Sprites/entities/virus_carapace_coccus.png");
+            VirusPhaseLancer    = LoadTex("res://Assets/Sprites/entities/virus_phase_lancer.png");
+            VirusBroodCarrier   = LoadTex("res://Assets/Sprites/entities/virus_brood_carrier.png");
 
             BossCardiacApex   = LoadTex("res://Assets/Sprites/entities/boss_cardiac_apex.png");
             BossVascularLeech = LoadTex("res://Assets/Sprites/entities/boss_vascular_leech.png");
@@ -49,6 +57,8 @@ namespace ImmuneVector.Rendering
             BossMyelinWeaver  = LoadTex("res://Assets/Sprites/entities/boss_myelin_weaver.png");
             BossCytokineTwin  = LoadTex("res://Assets/Sprites/entities/boss_cytokine_twin.png");
             BossPrionCrystal  = LoadTex("res://Assets/Sprites/entities/boss_prion_crystal.png");
+            BossHepaticHydra  = LoadTex("res://Assets/Sprites/entities/boss_hepatic_hydra.png");
+            BossRenalColossus = LoadTex("res://Assets/Sprites/entities/boss_renal_colossus.png");
 
             LivingSpriteShader = GD.Load<Shader>("res://Shaders/living_sprite.gdshader");
         }
@@ -61,8 +71,11 @@ namespace ImmuneVector.Rendering
                 VirusKind.SporeMite    => VirusSporeMite,
                 VirusKind.PhageHunter  => VirusPhageHunter,
                 VirusKind.Spitter      => VirusSpitter,
-                VirusKind.MitosisBlob  => VirusMitosisBlob,
-                VirusKind.NecroCreeper => VirusNecroWorm,
+                VirusKind.MitosisBlob    => VirusMitosisBlob,
+                VirusKind.NecroCreeper   => VirusNecroWorm,
+                VirusKind.CarapaceCoccus => VirusCarapaceCoccus,
+                VirusKind.PhaseLancer    => VirusPhaseLancer,
+                VirusKind.BroodCarrier   => VirusBroodCarrier,
                 _ => VirusSporeMite
             };
         }
@@ -78,6 +91,8 @@ namespace ImmuneVector.Rendering
                 OrganBossKind.MyelinWeaver  => BossMyelinWeaver,
                 OrganBossKind.CytokineTwins => BossCytokineTwin,
                 OrganBossKind.PrionCrystal  => BossPrionCrystal,
+                OrganBossKind.HepaticHydra  => BossHepaticHydra,
+                OrganBossKind.RenalColossus => BossRenalColossus,
                 _ => BossCardiacApex
             };
         }

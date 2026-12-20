@@ -31,8 +31,18 @@ namespace ImmuneVector.Tests
             Run("Stage 6 spawns 3 bosses and isolating 1 excises it & stuns survivors", TestMultiBossThreeBossIsolation);
             Run("Organ gimmicks: Cardiac HeartbeatPulse & Vascular ArterialCurrent work", TestOrganGimmicksHeartbeatAndCurrent);
             Run("Stage 3 purifies MiasmaCloud & Stage 4 hijacks SynapticPylon into turret", TestHazardPurifyMiasmaAndSynapseHijack);
-            Run("MarrowCrystal forces Cauterized cut & Stage 7 enters Cycle 2 escalation", TestMarrowCrystalCauterizeAndCycleEscalation);
+            Run("MarrowCrystal forces Cauterized cut & Stage 9 enters Cycle 2 escalation", TestMarrowCrystalCauterizeAndCycleEscalation);
             Run("Responsive board dimensions adapt on Title, defer in Playing, and cut accurately", TestResponsiveBoardDimensions);
+            Run("Perimeter edge is safe on Stages 1-4 and active on Stage 5+", TestSafePerimeterUntilStageFive);
+            Run("Self-trap prevention blocks closed pockets and cut undo returns safely", TestSelfTrapPreventionAndCutUndo);
+            Run("Starts with 5 lives, VitalCell renews lives or grants bonus, no auto-refill at 4 HP", TestFiveLivesAndVitalCellRenewal);
+            Run("Opening levels start easy and ramp difficulty smoothly", TestGradualDifficultyCurve);
+            Run("Health strictly persists across levels without resetting to 5", TestHealthPersistsAcrossLevelsWithoutReset);
+            Run("New Mutations (18) & Apex Splices (7) trigger properly", TestNewMutationsAndApexSplices);
+            Run("New Virus Species (CarapaceCoccus, PhaseLancer, BroodCarrier) behave cleanly", TestNewVirusSpeciesBehaviors);
+            Run("Stage 7 Hepatic (BileTide) & Stage 8 Renal (OsmoticZones) bosses and hazards work", TestHepaticAndRenalSectorsAndBosses);
+            Run("Progressive escalation Ladder & Cycle 2+ Mutators stay fair and bounded", TestProgressiveEscalationAndCycle2Mutators);
+            Run("AegisReactor Mythic Core grants ClotAegis and allied BioTurret on stage start", TestAegisReactorMythicCore);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -279,7 +289,7 @@ namespace ImmuneVector.Tests
                 sim.Update(0.04f, new InputSnapshot());
 
             Assert(!sim.IsInHitFreeze, "HitFreeze must conclude after duration");
-            Assert(!sim.Player.IsCutting && sim.Lives == 2, "Player must respawn safely on perimeter with 2 lives left");
+            Assert(!sim.Player.IsCutting && sim.Lives == 4, "Player must respawn safely on perimeter with 4 lives left (from 5)");
         }
 
         private static void TestFeverAndEnzymeGems()
@@ -615,11 +625,12 @@ namespace ImmuneVector.Tests
             Assert(sim.Hazards.Count == 0, "MarrowCrystal should be enclosed and shattered");
             Assert(sim.LastCut != null && sim.LastCut.IsCauterized, "Enclosing a MarrowCrystal must force permanent Cauterized tissue even on a small cut");
 
-            // Verify Cycle 2 escalation on Stage 7
-            sim.SetupStage(7, resetRun: false);
-            Assert(sim.ActiveBlueprint.Cycle == 2, $"Stage 7 must be Cycle 2, got {sim.ActiveBlueprint.Cycle}");
-            Assert(sim.Bosses.Count >= 2, $"Cycle 2 Stage 7 must escalate to 2+ bosses, got {sim.Bosses.Count}");
-            Assert(sim.Viruses.Exists(v => v.IsElite), "Cycle 2 Stage 7 must spawn Elite viruses");
+            // Verify Cycle 2 escalation on Stage 9 (8 unique organ sectors in Cycle 1!)
+            sim.SetupStage(9, resetRun: false);
+            Assert(sim.ActiveBlueprint.Cycle == 2, $"Stage 9 must be Cycle 2, got {sim.ActiveBlueprint.Cycle}");
+            Assert(sim.ActiveBlueprint.Mutator != StageMutator.None, "Cycle 2 Stage 9 must activate a deterministic StageMutator");
+            Assert(sim.Bosses.Count >= 2, $"Cycle 2 Stage 9 must escalate to 2+ bosses, got {sim.Bosses.Count}");
+            Assert(sim.Viruses.Exists(v => v.IsElite), "Cycle 2 Stage 9 must spawn Elite viruses");
         }
 
         private static void TestResponsiveBoardDimensions()
@@ -674,6 +685,370 @@ namespace ImmuneVector.Tests
                 sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
             Assert(sim.Board.ClearedPercent > 40f && sim.Board.ClearedPercent < 60f,
                 $"Expected ~50% center slice on portrait board {portW}x{portH}, got {sim.Board.ClearedPercent:0.1}%");
+        }
+
+        private static void TestSafePerimeterUntilStageFive()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 36, GridHeight = 36 }, seed: 301);
+            sim.StartNewRun();
+
+            for (int stg = 1; stg <= 4; stg++)
+            {
+                sim.SetupStage(stg, resetRun: false);
+                Assert(sim.IsPerimeterSafe, $"Stage {stg} must have safe perimeter");
+                Assert(sim.Phages.Count == 0, $"Stage {stg} must spawn 0 Wall Phages, got {sim.Phages.Count}");
+            }
+
+            // Stay on Stage 4 edge with a projectile aimed directly at player
+            sim.SetupStage(4, resetRun: false);
+            sim.Bosses.RemoveRange(1, sim.Bosses.Count - 1);
+            sim.Boss.Position = new Vec2(18f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+            sim.Tripwires.Clear();
+            for (int i = 0; i < 60; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            Assert(sim.Player.Shield >= 99.9f, $"Safe edge must prevent passive shield drain, got {sim.Player.Shield}");
+
+            sim.Projectiles.Add(new VirusProjectile
+            {
+                Position = sim.Player.VisualPos,
+                Velocity = new Vec2(0f, 0f),
+                Radius = 1.0f,
+                FromBoss = false
+            });
+            sim.Update(0.02f, new InputSnapshot());
+            Assert(sim.Projectiles.Count == 0 && sim.Player.Shield >= 99.9f && sim.Lives == 5,
+                "Projectile hitting player on safe edge must be deflected harmlessly");
+
+            // Stage 5 enables Wall Phages & shield drain
+            sim.SetupStage(5, resetRun: false);
+            Assert(!sim.IsPerimeterSafe, "Stage 5 must disable safe perimeter");
+            Assert(sim.Phages.Count >= 2, $"Stage 5 must spawn Wall Phages, got {sim.Phages.Count}");
+            float startShield = sim.Player.Shield;
+            for (int i = 0; i < 30; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            Assert(sim.Player.Shield < startShield, "Stage 5 edge must drain shield normally");
+        }
+
+        private static void TestSelfTrapPreventionAndCutUndo()
+        {
+            var board = new BoardGrid(20, 20);
+            // Build a trail box with a single entrance at (6, 9)
+            for (int x = 6; x <= 12; x++) { board.SetRaw(x, 8, CellState.Trail); board.SetRaw(x, 14, CellState.Trail); }
+            for (int y = 8; y <= 14; y++) board.SetRaw(12, y, CellState.Trail);
+            for (int y = 9; y <= 14; y++) board.SetRaw(6, y, CellState.Trail);
+
+            var current = new GridPoint(6, 9);
+            Assert(!board.CanReachSafeAfterStepping(current, new GridPoint(7, 9)),
+                "Stepping into a closed trail pocket must be blocked");
+            Assert(board.CanReachSafeAfterStepping(current, new GridPoint(5, 9)),
+                "Stepping back out toward the safe outer perimeter must be allowed");
+
+            // Test CancelCutPressed undo in GameSimulation
+            var sim = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 }, seed: 302);
+            sim.StartNewRun();
+            sim.Boss.Position = new Vec2(24f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+
+            GridPoint launchOrigin = sim.Player.GridPos;
+            for (int i = 0; i < 12; i++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            Assert(sim.Player.IsCutting && sim.Player.TrailCells.Count > 2, "Player should have an active cut trail");
+            GridPoint sampleTrail = sim.Player.TrailCells[1];
+            int livesBefore = sim.Lives;
+
+            sim.Update(0.02f, new InputSnapshot { CancelCutPressed = true });
+            Assert(!sim.Player.IsCutting, "CancelCutPressed must exit cutting mode");
+            Assert(sim.Player.TrailCells.Count == 0, "CancelCutPressed must clear trail cells");
+            Assert(sim.Player.GridPos == launchOrigin, $"CancelCutPressed must return player to {launchOrigin}, got {sim.Player.GridPos}");
+            Assert(sim.Board.Get(sampleTrail) == CellState.Infected, "Undone trail cells must revert to Infected");
+            Assert(sim.Lives == livesBefore, "Undoing a cut must not cost a life");
+            Assert(!sim.Fuse.Active, "Undoing a cut must extinguish any Viral Fuse");
+        }
+
+        private static void TestFiveLivesAndVitalCellRenewal()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 }, seed: 303);
+            sim.StartNewRun();
+            Assert(sim.Lives == 5, $"New run should start with 5 lives, got {sim.Lives}");
+
+            sim.Boss.Position = new Vec2(25f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+            for (int i = 0; i < 50; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            for (int i = 0; i < 10; i++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            var killer = sim.SpawnVirus(VirusKind.PhageHunter, sim.Player.VisualPos);
+            killer.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.02f, new InputSnapshot());
+            for (int i = 0; i < 35; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            Assert(sim.Lives == 4, $"Expected 4 lives after 1 hit, got {sim.Lives}");
+
+            // Damaged player at 4 HP does NOT get a free automatic VitalCell on next stage (only emergency 1 HP!)
+            sim.SetupStage(2, resetRun: false);
+            Assert(sim.Lives == 4, $"Health must stay at 4 across stage transition, got {sim.Lives}");
+            Assert(!sim.BioNodes.Exists(n => n.Type == BioNodeType.VitalCell), "4 HP player must not receive a free stage-start VitalCell");
+
+            // Enclose a VitalCell to renew from 4 -> 5 lives
+            sim.Boss.Position = new Vec2(24f, 15f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+            sim.BioNodes.Clear();
+            sim.BioNodes.Add(new BioNodeEntity { Type = BioNodeType.VitalCell, Cell = new GridPoint(5, 15), Position = new Vec2(5.5f, 15.5f) });
+            for (int step = 0; step < 120 && sim.Board.ClearedPercent < 1f; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            Assert(sim.Lives == 5, $"Enclosing VitalCell should restore lives from 4 to 5, got {sim.Lives}");
+
+            // Enclosing a VitalCell at max lives grants score & enzymes bonus
+            sim.SetupStage(2, resetRun: false);
+            sim.Boss.Position = new Vec2(24f, 15f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+            sim.BioNodes.Clear();
+            sim.BioNodes.Add(new BioNodeEntity { Type = BioNodeType.VitalCell, Cell = new GridPoint(5, 15), Position = new Vec2(5.5f, 15.5f) });
+            int scoreBefore = sim.Score;
+            int enzBefore = sim.Enzymes;
+            for (int step = 0; step < 120 && sim.Board.ClearedPercent < 1f; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            Assert(sim.Lives == 5, "VitalCell at max lives must stay capped at 5");
+            Assert(sim.Score >= scoreBefore + 1000 && sim.Enzymes >= enzBefore + 10, "VitalCell at max lives must award bonus score & enzymes");
+        }
+
+        private static void TestGradualDifficultyCurve()
+        {
+            var s1 = StageDirector.BuildBlueprint(1);
+            var s2 = StageDirector.BuildBlueprint(2);
+            var s3 = StageDirector.BuildBlueprint(3);
+            var s4 = StageDirector.BuildBlueprint(4);
+            var s5 = StageDirector.BuildBlueprint(5);
+            var s6 = StageDirector.BuildBlueprint(6);
+
+            int s1Viruses = s1.Mites + s1.Hunters + s1.Spitters + s1.Mitosis + s1.Creepers;
+            Assert(s1.BossRoster.Count == 1, $"Stage 1 must have 1 boss, got {s1.BossRoster.Count}");
+            Assert(s1Viruses <= 3, $"Stage 1 must start gentle (<=3 viruses), got {s1Viruses}");
+            Assert(s1.EliteCount == 0 && s1.PhageCount == 0, "Stage 1 must have 0 elites and 0 phages");
+            Assert(s1.DifficultyScale < 0.80f, $"Stage 1 DifficultyScale must be <0.80, got {s1.DifficultyScale}");
+
+            Assert(s1.DifficultyScale < s2.DifficultyScale &&
+                   s2.DifficultyScale < s3.DifficultyScale &&
+                   s3.DifficultyScale < s4.DifficultyScale &&
+                   s4.DifficultyScale < s5.DifficultyScale &&
+                   s5.DifficultyScale < s6.DifficultyScale,
+                "DifficultyScale must strictly increase from Stage 1 through Stage 6");
+
+            Assert(s6.BossRoster.Count == 3 && s6.PhageCount >= 3 && s6.EliteCount >= 3,
+                "Stage 6 climax must retain 3 bosses, >=3 phages, and >=3 elites");
+        }
+
+        private static void TestHealthPersistsAcrossLevelsWithoutReset()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 }, seed: 401);
+            sim.StartNewRun();
+            Assert(sim.Lives == 5 && sim.RunMaxLives == 5, "New run must start at 5/5 HP");
+
+            // Take 2 hits -> drop to 3 HP
+            for (int hit = 0; hit < 2; hit++)
+            {
+                sim.Boss.Position = new Vec2(25f, 6f);
+                sim.Boss.Velocity = new Vec2(0f, 0f);
+                sim.Phages.Clear();
+                sim.Viruses.Clear();
+                for (int i = 0; i < 90 && sim.Player.InvulnerableTimer > 0f; i++) sim.Update(0.03f, new InputSnapshot());
+                for (int i = 0; i < 6; i++) sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+                var killer = sim.SpawnVirus(VirusKind.SporeMite, sim.Player.VisualPos);
+                killer.Velocity = new Vec2(0f, 0f);
+                sim.Update(0.02f, new InputSnapshot());
+                for (int i = 0; i < 40 && sim.IsInHitFreeze; i++) sim.Update(0.04f, new InputSnapshot());
+            }
+            Assert(sim.Lives == 3, $"Expected 3 HP after 2 hits, got {sim.Lives}");
+
+            // Advance through NextStage, MutationDraft, and Session Restore -> HP MUST stay 3!
+            sim.NextStage();
+            Assert(sim.Lives == 3 && sim.StageNumber == 2, $"NextStage must keep 3 HP, got {sim.Lives}");
+            sim.BeginMutationDraft();
+            sim.PickMutation(0);
+            Assert(sim.Lives == 3 && sim.StageNumber == 3, $"PickMutation must keep 3 HP, got {sim.Lives}");
+
+            var snap = sim.ExportSession();
+            var restored = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 });
+            restored.RestoreSession(snap);
+            Assert(restored.Lives == 3 && restored.RunMaxLives == 5, $"RestoreSession must keep 3/5 HP, got {restored.Lives}/{restored.RunMaxLives}");
+
+            // Drop to 1 HP -> verify emergency VitalCell spawns on next stage
+            sim.Boss.Position = new Vec2(25f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Hazards.Clear();
+            for (int hit = 0; hit < 2; hit++)
+            {
+                sim.Viruses.Clear();
+                sim.Phages.Clear();
+                sim.Projectiles.Clear();
+                for (int i = 0; i < 90 && sim.Player.InvulnerableTimer > 0f; i++) sim.Update(0.03f, new InputSnapshot());
+                for (int i = 0; i < 6; i++) sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+                Assert(sim.Player.IsCutting, $"Expected cutting state on hit {hit}");
+                var killer = sim.SpawnVirus(VirusKind.SporeMite, sim.Player.VisualPos);
+                killer.Velocity = new Vec2(0f, 0f);
+                sim.Update(0.02f, new InputSnapshot());
+                if (sim.Player.IsFilamentShielded || !sim.IsInHitFreeze)
+                {
+                    sim.Update(0.02f, new InputSnapshot());
+                }
+                for (int i = 0; i < 40 && sim.IsInHitFreeze; i++) sim.Update(0.04f, new InputSnapshot());
+            }
+            Assert(sim.Lives == 1, $"Expected 1 HP, got {sim.Lives} (ActiveMut: {string.Join(",", sim.ActiveMutations)})");
+            sim.NextStage();
+            Assert(sim.BioNodes.Exists(n => n.Type == BioNodeType.VitalCell), "Critical 1 HP stage entry must spawn emergency VitalCell");
+        }
+
+        private static void TestNewMutationsAndApexSplices()
+        {
+            Assert(RoguelikeCatalog.MutationCount == 18, "Must have 18 Mutations");
+            Assert(RoguelikeCatalog.ApexSpliceCount == 7, "Must have 7 Apex Splices");
+            Assert(RoguelikeCatalog.MythicCoreCount == 4, "Must have 4 Mythic Cores");
+
+            var sim = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 402);
+            sim.StartNewRun();
+            sim.GrantMutationDirectly(MutationId.StemRepair);
+            Assert(sim.GrantMutationDirectly(MutationId.MicroCauterize) == ApexSpliceId.ImmortalShell, "StemRepair + MicroCauterize must awaken ImmortalShell");
+            sim.GrantMutationDirectly(MutationId.PhaseDash);
+            Assert(sim.GrantMutationDirectly(MutationId.LaserMatrix) == ApexSpliceId.PrismOverdrive, "PhaseDash + LaserMatrix must awaken PrismOverdrive");
+            sim.GrantMutationDirectly(MutationId.ChainLysis);
+            Assert(sim.GrantMutationDirectly(MutationId.TurretAmplifier) == ApexSpliceId.CytokineStorm, "ChainLysis + TurretAmplifier must awaken CytokineStorm");
+
+            // Test PhaseDash + PrismOverdrive firing 8 bolts on Clot Pulse (step into arena so downward bolts stay in bounds)
+            sim.Boss.Position = new Vec2(26f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Phages.Clear();
+            for (int i = 0; i < 10; i++) sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            sim.PlayerBolts.Clear();
+            sim.Update(0.02f, new InputSnapshot { AbilityPressed = true });
+            Assert(sim.IsPhaseDashing, "PhaseDash mutation must activate PhaseDashTimer on Clot Pulse");
+            Assert(sim.PlayerBolts.Count >= 8, $"PrismOverdrive must fire 8-way bolt nova on Clot Pulse, got {sim.PlayerBolts.Count}");
+
+            // Test BioDecoy drops on dive launch (step 1 idle frame after CancelCutToSafety so launch edge triggers)
+            sim.GrantMutationDirectly(MutationId.BioDecoy);
+            sim.Player.CancelCutToSafety(sim.Board);
+            sim.Update(0.02f, new InputSnapshot());
+            sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            Assert(sim.ActiveDecoy != null, "BioDecoy must deploy when launching a cut");
+        }
+
+        private static void TestNewVirusSpeciesBehaviors()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 34, GridHeight = 34 }, seed: 403);
+            sim.StartNewRun();
+            sim.Boss.Position = new Vec2(30f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+
+            var coccus = sim.SpawnVirus(VirusKind.CarapaceCoccus, new Vec2(16f, 16f));
+            var lancer = sim.SpawnVirus(VirusKind.PhaseLancer, new Vec2(18f, 10f));
+            var brood = sim.SpawnVirus(VirusKind.BroodCarrier, new Vec2(22f, 20f));
+            Assert(coccus.Hp == 2 && brood.Hp == 3, "CarapaceCoccus must have 2 HP and BroodCarrier 3 HP");
+
+            // Trigger PhaseLancer warp telegraph and verify warp completes safely
+            lancer.ActionTimer = 0.05f;
+            Vec2 startLancerPos = lancer.Position;
+            bool sawTelegraph = false;
+            for (int i = 0; i < 40; i++)
+            {
+                sim.Update(0.04f, new InputSnapshot());
+                if (lancer.TelegraphTimer > 0f) sawTelegraph = true;
+            }
+            Assert(sawTelegraph, "PhaseLancer must telegraph warp target before teleporting");
+            Assert(Vec2.DistanceSquared(lancer.Position, startLancerPos) > 4f, "PhaseLancer must warp to a new position after telegraph");
+
+            // Trigger BroodCarrier spawn
+            brood.ActionTimer = 0.05f;
+            int beforeCount = sim.Viruses.Count;
+            for (int i = 0; i < 35; i++) sim.Update(0.04f, new InputSnapshot());
+            Assert(sim.Viruses.Count > beforeCount, "BroodCarrier must spawn a SporeMite after telegraph");
+
+            // Trigger CarapaceCoccus shock-ring telegraph while cutting
+            sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            coccus.ActionTimer = 0.05f;
+            coccus.Position = new Vec2(24f, 12f);
+            coccus.Velocity = new Vec2(0f, 0f);
+            bool sawRing = false;
+            for (int i = 0; i < 35; i++)
+            {
+                sim.Update(0.04f, new InputSnapshot());
+                if (coccus.ShockRingTimer > 0f) sawRing = true;
+            }
+            Assert(sawRing, "CarapaceCoccus must emit a Shock-Ring after telegraphing");
+        }
+
+        private static void TestHepaticAndRenalSectorsAndBosses()
+        {
+            // Stage 7: Hepatic Bio-Filter + BileTide + HepaticHydra
+            var sim = new GameSimulation(new GameConfig { GridWidth = 34, GridHeight = 34 }, seed: 404);
+            sim.StartNewRun();
+            sim.SetupStage(7, resetRun: false);
+            Assert(sim.ActiveBlueprint.Gimmick == OrganGimmick.BileTide, "Stage 7 must use BileTide gimmick");
+            Assert(sim.Boss.Kind == OrganBossKind.HepaticHydra, "Stage 7 primary boss must be HepaticHydra");
+            Assert(sim.Bosses.Count == 2, $"Stage 7 must spawn 2 bosses, got {sim.Bosses.Count}");
+            Assert(sim.Hazards.Exists(h => h.Kind == StageHazardKind.BileVent), "Stage 7 must spawn BileVents");
+
+            // Enclose a BileVent -> Fever + Enzymes bonus!
+            sim.Bosses.RemoveRange(1, sim.Bosses.Count - 1);
+            sim.Boss.Position = new Vec2(28f, 17f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Phages.Clear();
+            sim.Hazards.Clear();
+            sim.Hazards.Add(new StageHazardEntity { Kind = StageHazardKind.BileVent, Position = new Vec2(6f, 17f), Radius = 3.5f });
+            for (int s = 0; s < 120 && sim.Hazards.Count > 0; s++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            Assert(sim.Hazards.Count == 0 && sim.IsFeverActive, "Enclosing BileVent must cap it and ignite Fever");
+
+            // Stage 8: Renal Core + OsmoticZones + RenalColossus (3 bosses!)
+            sim.SetupStage(8, resetRun: false);
+            Assert(sim.ActiveBlueprint.Gimmick == OrganGimmick.OsmoticZones, "Stage 8 must use OsmoticZones gimmick");
+            Assert(sim.Boss.Kind == OrganBossKind.RenalColossus, "Stage 8 primary boss must be RenalColossus");
+            Assert(sim.Bosses.Count == 3, $"Stage 8 must spawn 3 bosses, got {sim.Bosses.Count}");
+            Assert(sim.Hazards.Exists(h => h.Kind == StageHazardKind.PressureWell), "Stage 8 must spawn PressureWells");
+
+            // Verify RenalColossus fires 4-way cross tripwires
+            sim.Boss.SpecialCooldown = 0.05f;
+            sim.Update(0.10f, new InputSnapshot());
+            Assert(sim.Tripwires.Count >= 2, "RenalColossus must project cross tripwires");
+        }
+
+        private static void TestProgressiveEscalationAndCycle2Mutators()
+        {
+            float prev = 0f;
+            for (int stg = 1; stg <= 8; stg++)
+            {
+                var bp = StageDirector.BuildBlueprint(stg);
+                Assert(bp.DifficultyScale > prev, $"DifficultyScale must strictly climb on Stage {stg}");
+                prev = bp.DifficultyScale;
+            }
+            var s9 = StageDirector.BuildBlueprint(9);
+            var s20 = StageDirector.BuildBlueprint(20);
+            Assert(s9.Cycle == 2 && s9.Mutator != StageMutator.None, "Stage 9 must enter Cycle 2 with a StageMutator");
+            Assert(s20.DifficultyScale <= 1.52f && s20.BossRoster.Count <= 3 && s20.PhageCount <= 4,
+                "High-cycle difficulty must remain fairly bounded");
+        }
+
+        private static void TestAegisReactorMythicCore()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 30, GridHeight = 30 }, seed: 405);
+            sim.StartNewRun();
+            sim.ActiveMythicCores.Add(MythicCoreId.AegisReactor);
+            sim.SetupStage(2, resetRun: false);
+            Assert(sim.Player.HasClotAegis, "AegisReactor must grant ClotAegis on stage start");
+            Assert(sim.Turrets.Count >= 1, "AegisReactor must deploy an allied BioTurret on stage start");
         }
     }
 }

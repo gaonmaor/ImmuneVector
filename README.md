@@ -1,12 +1,17 @@
-# Immune Vector `v0.7.0` — *Bioluminescent Roguelike Microscopic Volfied*
+# Immune Vector `v0.8.0` — *Bioluminescent Roguelike Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
-Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides, carving infected organs back to life while outsmarting 5 distinct virus archetypes, Elite variants, and multi-boss pathogen rosters.
+Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slides, carving infected organs back to life while managing persistent run health, drafting from 18 Mutations & 7 Apex Splices, and facing 8 virus species, Elite variants, and multi-boss pathogen rosters.
 
 ---
 
-## Key Features (`v0.7.0` — Multi-Boss Escalation & Living Organ Gimmicks)
+## Key Features (`v0.8.0` — Bio-Evolution & Escalating Pathogens Overhaul)
+
+- **Persistent Health Carry-Over:** Your HP (`HP X/5`) strictly persists from slide to slide — never freely reset to 5 after each level! Earn renewals through rare **Vital Cells** (`1` max per slide, or emergency at 1 HP), **Stem Repair** flawless clears, or the **Golden Symbiosis** Apex Splice.
+- **18 Mutations, 7 Apex Splices & 4 Mythic Cores:** Added 6 new Mutations (*Stem Repair*, *Phase Dash*, *Chain Lysis*, *Bio-Decoy*, *Reaper Edge*, *Static Web*) with custom animated dark-field upgrade cards, 3 new Apex Splices (*Immortal Shell*, *Prism Overdrive*, *Cytokine Storm*), and the **Aegis Reactor** Mythic Core.
+- **8 Virus Species & 8 Organ Bosses (18 Hand-Painted Sprites!):** Added **Carapace Coccus** (2 HP armored shock-ring), **Phase Lancer** (telegraphed warp dart), **Brood Carrier** (3 HP mite spawner), plus bosses **Hepatic Hydra** (5-bolt acid fan) and **Renal Colossus** (4-way prism tripwire cross).
+- **8 Organ Sectors, Unique Gimmicks & Progressive Mutators:** Added **VII. Hepatic Bio-Filter** (`BILE TIDE` sweeping acid lanes & Bile Vents) and **VIII. Renal Core** (`OSMOTIC ZONES` slow wells), **Mid-Slide Reinforcement Waves** (Stage 6+), and **Cycle 2+ Stage Mutators** (Stage 9+) with smooth asymptotic difficulty scaling.
 
 - **Multi-Boss Pathogen Rosters (1 to 3 Simultaneous Bosses!):** Stages now escalate from single-boss openings (**Cardiac Apex**, **Vascular Leech**) into **2-boss duels** (**Pulmonary**, **Neural**, tethered **Cytokine Twins**) and **3-boss finales** (**Marrow Citadel**). Cycle 2+ loops add even more bosses and Elite virus promotions! Isolate any smaller boss pocket during a slice to excise that boss for `+3,500` bonus and stun the survivors.
 - **6 Distinct Organ Gimmicks & Biome-Specific Scenery:** Every organ sector now feels, looks, and sounds completely different with unique procedural tissue shaders, color palettes, organ-themed particle weather, adaptive music tempo/pitch, and a sleek **Sector Intro Banner**:
@@ -47,8 +52,8 @@ Pilot a precision **Nanobot Scalpel** across living dark-field microscope slides
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.7.0_Win64.zip`.
-- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.7.0.apk`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.7.0_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.8.0_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.8.0.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.8.0_Web_HTML5.zip`.
 - **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

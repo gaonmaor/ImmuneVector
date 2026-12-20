@@ -34,7 +34,8 @@ namespace ImmuneVector.Core
         ClotAegis = 2,
         AntibodyLaser = 3,
         LysosomeBomb = 4,
-        BioTurret = 5
+        BioTurret = 5,
+        VitalCell = 6
     }
 
     public enum VirusKind : byte
@@ -43,7 +44,10 @@ namespace ImmuneVector.Core
         PhageHunter = 1,    // T4 Bacteriophage trail hunter
         Spitter = 2,        // Spiked Coronavirus projectile shooter
         MitosisBlob = 3,    // Translucent splitting amoeba
-        NecroCreeper = 4    // Segmented viral worm that gnaws Healing walls
+        NecroCreeper = 4,   // Segmented viral worm that gnaws Healing walls
+        CarapaceCoccus = 5, // Armored chitin coccus emitting telegraphed Shock-Rings (Stage 3+)
+        PhaseLancer = 6,    // Electric-violet plasma dart that telegraphs & warps (Stage 4+)
+        BroodCarrier = 7    // Heavy mother-sac birthing Spore Mites (Stage 6+)
     }
 
     public enum SimPhase : byte
@@ -142,6 +146,7 @@ namespace ImmuneVector.Core
         public CardinalDir MoveDir;
         public bool OverdriveHeld;
         public bool AbilityPressed;
+        public bool CancelCutPressed;
     }
 
     public sealed class CutResult

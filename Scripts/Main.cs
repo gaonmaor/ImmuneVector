@@ -27,7 +27,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.7.0";
+        public const string GameVersion = "v0.8.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -152,6 +152,7 @@ namespace ImmuneVector
         private bool _layoutDirty = true;
         private bool _isUpdatingScale;
         private float _orientationSettleTimer;
+        private float _webFocusPollTimer;
 
         private readonly Queue<(string Mode, string Path)> _captureQueue = new Queue<(string, string)>();
         private int _captureWaitFrames;
@@ -216,6 +217,8 @@ namespace ImmuneVector
                     _captureQueue.Enqueue(("draft", $"{outDir}/04_mutation_draft.png"));
                     _captureQueue.Enqueue(("pulmonary", $"{outDir}/06_stage3_pulmonary.png"));
                     _captureQueue.Enqueue(("citadel", $"{outDir}/05_stage6_multiboss.png"));
+                    _captureQueue.Enqueue(("hepatic", $"{outDir}/07_stage7_hepatic.png"));
+                    _captureQueue.Enqueue(("renal", $"{outDir}/08_stage8_renal.png"));
                 }
                 else if (args[i] == "--capture-preview" && i + 1 < args.Length)
                 {
@@ -242,14 +245,32 @@ namespace ImmuneVector
             }
         }
 
+        private static bool IsWebTabHidden()
+        {
+            if (!IsWeb) return false;
+            var res = JavaScriptBridge.Eval("Boolean(window.__ivIsTabHidden && window.__ivIsTabHidden());");
+            return res.VariantType == Variant.Type.Bool && res.AsBool();
+        }
+
+        private static bool ConsumeWebPauseRequest()
+        {
+            if (!IsWeb) return false;
+            var res = JavaScriptBridge.Eval("Boolean(window.__ivConsumePauseRequest && window.__ivConsumePauseRequest());");
+            return res.VariantType == Variant.Type.Bool && res.AsBool();
+        }
+
         public override void _Notification(int what)
         {
             if (what == NotificationApplicationFocusOut || what == NotificationApplicationPaused)
             {
                 if (_sim != null && _sim.Phase == SimPhase.Playing)
                 {
+                    _modalPage = ModalSubPage.Main;
                     _sim.SetPaused(true);
                     BankRunProgress(saveSession: true);
+                    _touchDeck?.ResetTouches();
+                    _input?.ClearHeldInputs();
+                    SyncModalForPhase(_sim.Phase);
                 }
                 _audio?.SetSuspended(true);
                 if (IsMobile)
@@ -260,7 +281,8 @@ namespace ImmuneVector
             }
             else if (what == NotificationApplicationFocusIn || what == NotificationApplicationResumed)
             {
-                _audio?.SetSuspended(false);
+                if (!IsWeb || !IsWebTabHidden())
+                    _audio?.SetSuspended(false);
                 ApplyPowerProfile();
             }
             else if (what == NotificationWMGoBackRequest)
@@ -308,6 +330,28 @@ namespace ImmuneVector
         public override void _Process(double delta)
         {
             float dt = (float)delta;
+            if (IsWeb)
+            {
+                _webFocusPollTimer -= dt;
+                if (_webFocusPollTimer <= 0f || dt > 0.25f)
+                {
+                    _webFocusPollTimer = 0.12f;
+                    bool tabHidden = IsWebTabHidden();
+                    bool pauseRequested = ConsumeWebPauseRequest();
+                    if ((pauseRequested || tabHidden) && _sim.Phase == SimPhase.Playing && !_splash.IsPlaying)
+                    {
+                        _modalPage = ModalSubPage.Main;
+                        _sim.SetPaused(true);
+                        BankRunProgress(saveSession: true);
+                        _touchDeck.ResetTouches();
+                        _input.ClearHeldInputs();
+                        SyncModalForPhase(_sim.Phase);
+                    }
+                    _audio.SetSuspended(tabHidden);
+                    if (tabHidden)
+                        return;
+                }
+            }
             if (_orientationSettleTimer > 0f)
                 _orientationSettleTimer = MathF.Max(0f, _orientationSettleTimer - dt);
             Vector2 vpNow = GetViewportRect().Size;
@@ -456,12 +500,13 @@ namespace ImmuneVector
                 _input.SetTouchState(
                     _touchDeck.CurrentDir,
                     _touchDeck.OverdriveHeld,
-                    _touchDeck.ConsumeAbilityJustPressed());
+                    _touchDeck.ConsumeAbilityJustPressed(),
+                    _touchDeck.ConsumeCancelCutRequested());
             }
             else
             {
                 _touchDeck.ResetTouches();
-                _input.SetTouchState(CardinalDir.None, false, false);
+                _input.SetTouchState(CardinalDir.None, false, false, false);
             }
 
             if (_stageClearDelayTimer > 0f)
@@ -589,6 +634,30 @@ namespace ImmuneVector
                     _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
                 _captureWaitFrames = 4;
             }
+            else if (mode == "hepatic")
+            {
+                _splash.Skip();
+                StartNewGame();
+                _sim.SetupStage(7, resetRun: false);
+                _renderer.ApplySectorPalette(_sim.StageNumber);
+                for (int s = 0; s < 20; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Right });
+                for (int s = 0; s < 15; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+                _captureWaitFrames = 4;
+            }
+            else if (mode == "renal")
+            {
+                _splash.Skip();
+                StartNewGame();
+                _sim.SetupStage(8, resetRun: false);
+                _renderer.ApplySectorPalette(_sim.StageNumber);
+                for (int s = 0; s < 20; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Left });
+                for (int s = 0; s < 15; s++)
+                    _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+                _captureWaitFrames = 4;
+            }
             else if (mode == "splash")
             {
                 _modalBackdrop.Visible = false;
@@ -644,6 +713,18 @@ namespace ImmuneVector
                         _audio.Play("bionode_pickup", -5f);
                         _input.TriggerHaptic(0.5f, 60);
                         break;
+                    case "life_up":
+                        _audio.Play("life_up", -4f);
+                        _input.TriggerHaptic(0.60f, 70);
+                        break;
+                    case "cut_cancel":
+                        _audio.Play("turn_snap", -11f, 0.78f);
+                        _input.TriggerHaptic(0.16f, 16);
+                        break;
+                    case "self_trap_block":
+                        _audio.Play("shield_deflect", -10f, 0.72f);
+                        _input.TriggerHaptic(0.22f, 20);
+                        break;
                     case "laser_shot":
                         _audio.Play("laser_shot", -11f, 0.94f + (float)GD.RandRange(0.0, 0.14));
                         break;
@@ -660,6 +741,14 @@ namespace ImmuneVector
                     case "clot_save":
                         _audio.Play("clot_pulse", -5f);
                         _input.TriggerHaptic(0.45f, 50);
+                        break;
+                    case "phase_dash":
+                        _audio.Play("gimmick_shift", -4f, 1.35f);
+                        _input.TriggerHaptic(0.42f, 45);
+                        break;
+                    case "bile_sweep":
+                        _audio.Play("heartbeat_pulse", -3f, 0.72f);
+                        _input.TriggerHaptic(0.50f, 65);
                         break;
                     case "shield_deflect":
                         _audio.Play("shield_deflect", -6f);
@@ -1164,12 +1253,20 @@ namespace ImmuneVector
 
             _lblScore.Text = $"{_sim.Score:N0}   ENZ {_sim.Enzymes}";
 
-            _lblLives.Text = $"HP {_sim.Lives}";
+            _lblLives.Text = $"HP {_sim.Lives}/{_sim.RunMaxLives}";
 
             int shieldPct = (int)MathF.Round(_sim.Player.Shield);
-            _lblShield.Text = $"SHD {shieldPct}%";
-            _lblShield.AddThemeColorOverride("font_color",
-                shieldPct <= 25 ? new Color(1.0f, 0.36f, 0.42f) : new Color(0.38f, 0.95f, 1.0f));
+            if (_sim.IsPerimeterSafe)
+            {
+                _lblShield.Text = "EDGE SAFE";
+                _lblShield.AddThemeColorOverride("font_color", new Color(0.32f, 1.0f, 0.78f));
+            }
+            else
+            {
+                _lblShield.Text = $"SHD {shieldPct}%";
+                _lblShield.AddThemeColorOverride("font_color",
+                    shieldPct <= 25 ? new Color(1.0f, 0.36f, 0.42f) : new Color(0.38f, 0.95f, 1.0f));
+            }
 
             bool clotReady = _sim.Player.ClotPulseCooldownTimer <= 0.05f;
             _lblClot.Text = _sim.Player.ClotPulseTimer > 0f
@@ -1180,7 +1277,7 @@ namespace ImmuneVector
                     ? new Color(0.32f, 1.0f, 0.78f)
                     : new Color(0.60f, 0.68f, 0.75f));
 
-            var chips = new List<string>(8);
+            var chips = new List<string>(10);
             if (_sim.Bosses.Count > 1) chips.Add($"BOSSES x{_sim.Bosses.Count}");
             string gimmickChip = _sim.ActiveBlueprint.Gimmick switch
             {
@@ -1190,9 +1287,14 @@ namespace ImmuneVector
                 OrganGimmick.SynapticNodes => "RELAYS",
                 OrganGimmick.MutagenVortex => "VORTEX",
                 OrganGimmick.MarrowCrystals => "CRYSTALS",
+                OrganGimmick.BileTide => _sim.BileSweep.IsActive ? "BILE!" : "BILE TIDE",
+                OrganGimmick.OsmoticZones => "OSMOTIC",
                 _ => string.Empty
             };
             if (!string.IsNullOrEmpty(gimmickChip)) chips.Add(gimmickChip);
+            if (_sim.ActiveBlueprint.Mutator != StageMutator.None) chips.Add(_sim.ActiveBlueprint.MutatorTitle);
+            if (_sim.IsPhaseDashing) chips.Add("PHASE");
+            if (_sim.HasMutation(MutationId.StaticWeb) && _sim.Player.IsCutting) chips.Add("WEB");
             if (_sim.IsFeverActive) chips.Add($"FEVER x2 {_sim.FeverTimer:0.0}s");
             if (_sim.IsWitchTimeActive) chips.Add($"WITCH-TIME {_sim.WitchTimeTimer:0.0}s");
             if (_sim.ComboChain >= 2) chips.Add($"x{_sim.ComboChain}");
@@ -1327,9 +1429,9 @@ namespace ImmuneVector
                     string rank = _sim.Board.ClearedPercent >= 90f ? "S-RANK PURIFIED!" : "SECTOR CLEAR!";
                     _modalTitle.Text = rank;
                     _modalTitle.AddThemeColorOverride("font_color", new Color(0.36f, 1.0f, 0.78f));
-                    OrganBossKind nextBoss = RoguelikeCatalog.GetOrganBoss(_sim.StageNumber + 1);
-                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0.0}% RECLAIMED  |  NEXT: {RoguelikeCatalog.BossName(nextBoss)}";
-                    _modalBody.Text = $"SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   BANK {_profile.Data.BankedEnzymes}   |   MUTATIONS {_sim.ActiveMutations.Count}";
+                    var nextBp = StageDirector.BuildBlueprint(_sim.StageNumber + 1);
+                    _modalSubtitle.Text = $"STAGE {_sim.StageNumber}  |  {_sim.Board.ClearedPercent:0.0}%  |  NEXT: {nextBp.BossBannerSummary()}";
+                    _modalBody.Text = $"HP {_sim.Lives}/{_sim.RunMaxLives} CARRIED   |   SCORE {_sim.Score:N0}   |   ENZ {_sim.Enzymes}   |   MUTATIONS {_sim.ActiveMutations.Count}";
                     _btnPrimary.Text = $"MUTATION LAB -> STAGE {_sim.StageNumber + 1}";
                     _btnSecondary.Text = "NEW RUN";
                     _btnSecondary.Visible = true;
@@ -1528,7 +1630,7 @@ namespace ImmuneVector
             var statusRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
             statusRow.AddThemeConstantOverride("separation", 12);
             _lblScore = CreateHudLabel("0   ENZ 0", 15, Colors.White, bold: true);
-            _lblLives = CreateHudLabel("HP 3", 15, new Color(1.0f, 0.36f, 0.50f), bold: true);
+            _lblLives = CreateHudLabel("HP 5", 15, new Color(1.0f, 0.36f, 0.50f), bold: true);
             _lblShield = CreateHudLabel("SHD 100%", 13, new Color(0.38f, 0.95f, 1.0f), bold: true);
             _lblClot = CreateHudLabel("CLOT RDY", 13, new Color(0.32f, 1.0f, 0.78f), bold: true);
             statusRow.AddChild(_lblScore);
@@ -1850,23 +1952,27 @@ namespace ImmuneVector
 
             var colViruses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colViruses.AddThemeConstantOverride("separation", 3);
-            colViruses.AddChild(CreateHudLabel("VIRUSES & REACTIONS", 13, new Color(0.45f, 0.98f, 1.0f), bold: true));
+            colViruses.AddChild(CreateHudLabel("8 VIRUS SPECIES", 13, new Color(0.45f, 0.98f, 1.0f), bold: true));
             AddCompactRow(colViruses, "* Flagella Mite - Fast swimmer", new Color(1.0f, 0.44f, 0.82f));
             AddCompactRow(colViruses, "* T4 Phage - Trail lunger", new Color(1.0f, 0.58f, 0.28f));
             AddCompactRow(colViruses, "* Corona - Spore spitter", new Color(0.58f, 1.0f, 0.36f));
             AddCompactRow(colViruses, "* Mitosis - Splits in 2", new Color(0.82f, 0.54f, 1.0f));
             AddCompactRow(colViruses, "* Necro Worm - Gnaws walls", new Color(1.0f, 0.36f, 0.46f));
-            AddCompactRow(colViruses, "TRAP 2+ SPECIES = BIO-REACTION!", new Color(1.0f, 0.90f, 0.38f));
+            AddCompactRow(colViruses, "* Carapace - 2HP Shock-ring", new Color(0.36f, 0.94f, 1.0f));
+            AddCompactRow(colViruses, "* Phase Lancer - Warp dart", new Color(0.86f, 0.48f, 1.0f));
+            AddCompactRow(colViruses, "* Brood Carrier - 3HP Spawner", new Color(1.0f, 0.62f, 0.34f));
 
             var colBosses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colBosses.AddThemeConstantOverride("separation", 3);
-            colBosses.AddChild(CreateHudLabel("6 ORGAN BOSSES", 13, new Color(1.0f, 0.52f, 0.64f), bold: true));
+            colBosses.AddChild(CreateHudLabel("8 ORGAN BOSSES", 13, new Color(1.0f, 0.52f, 0.64f), bold: true));
             AddCompactRow(colBosses, "I. Cardiac Apex - Coiling lunger", new Color(1.0f, 0.45f, 0.62f));
             AddCompactRow(colBosses, "II. Vascular Leech - Fast regrowth", new Color(1.0f, 0.36f, 0.46f));
             AddCompactRow(colBosses, "III. Alveolar Spore - 8-way rings", new Color(0.42f, 1.0f, 0.64f));
             AddCompactRow(colBosses, "IV. Myelin Weaver - Laser wires", new Color(0.42f, 0.84f, 1.0f));
             AddCompactRow(colBosses, "V. Cytokine Twins - Slice to sever!", new Color(0.96f, 0.52f, 1.0f));
             AddCompactRow(colBosses, "VI. Prion Crystal - Phase-blinks", new Color(1.0f, 0.82f, 0.36f));
+            AddCompactRow(colBosses, "VII. Hepatic Hydra - Acid fan", new Color(0.62f, 1.0f, 0.28f));
+            AddCompactRow(colBosses, "VIII. Renal Colossus - Prism cross", new Color(0.38f, 0.90f, 1.0f));
 
             var colNodes = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colNodes.AddThemeConstantOverride("separation", 3);
@@ -1876,6 +1982,7 @@ namespace ImmuneVector
             AddCompactRow(colNodes, "[HYPR] Turbo + Auto-Seal", new Color(1.0f, 0.86f, 0.30f));
             AddCompactRow(colNodes, "[CLOT] 1-hit trail shield", new Color(0.36f, 1.0f, 0.72f));
             AddCompactRow(colNodes, "[BOMB / TURT] Purge / Turret", new Color(0.86f, 0.52f, 1.0f));
+            AddCompactRow(colNodes, "[+1 HP] Renew +1 Life", new Color(1.0f, 0.34f, 0.58f));
             AddCompactRow(colNodes, "[MYTHIC] Rare passive bio-core!", new Color(1.0f, 0.94f, 0.48f));
 
             _guideCols.AddChild(colViruses);

@@ -31,6 +31,7 @@ namespace ImmuneVector.InputSystem
         private CardinalDir _touchDir = CardinalDir.None;
         private bool _touchOverdriveHeld;
         private bool _touchAbilityQueued;
+        private bool _touchCancelCutQueued;
 
         private bool _keyOverdriveHeld;
         private bool _padOverdriveHeld;
@@ -53,15 +54,29 @@ namespace ImmuneVector.InputSystem
                 ActiveScheme = ActiveInputScheme.Touch;
         }
 
-        public void SetTouchState(CardinalDir dir, bool overdriveHeld, bool abilityJustPressed)
+        public void SetTouchState(CardinalDir dir, bool overdriveHeld, bool abilityJustPressed, bool cancelCutRequested = false)
         {
-            if (dir != CardinalDir.None || overdriveHeld || abilityJustPressed)
+            if (dir != CardinalDir.None || overdriveHeld || abilityJustPressed || cancelCutRequested)
                 ActiveScheme = ActiveInputScheme.Touch;
 
             _touchDir = dir;
             _touchOverdriveHeld = overdriveHeld;
             if (abilityJustPressed)
                 _touchAbilityQueued = true;
+            if (cancelCutRequested)
+                _touchCancelCutQueued = true;
+        }
+
+        public void ClearHeldInputs()
+        {
+            _keyStack.Clear();
+            _dpadStack.Clear();
+            _keyOverdriveHeld = false;
+            _padOverdriveHeld = false;
+            _touchDir = CardinalDir.None;
+            _touchOverdriveHeld = false;
+            _touchCancelCutQueued = false;
+            _stickLockedDir = CardinalDir.None;
         }
 
         public void QueuePauseFromUi() => _pauseQueued = true;
@@ -114,12 +129,15 @@ namespace ImmuneVector.InputSystem
             bool ability = _abilityQueued || _touchAbilityQueued;
             _abilityQueued = false;
             _touchAbilityQueued = false;
+            bool cancelCut = _touchCancelCutQueued;
+            _touchCancelCutQueued = false;
 
             return new InputSnapshot
             {
                 MoveDir = dir,
                 OverdriveHeld = _keyOverdriveHeld || _padOverdriveHeld || rtHeld || _touchOverdriveHeld,
-                AbilityPressed = ability
+                AbilityPressed = ability,
+                CancelCutPressed = cancelCut
             };
         }
 
@@ -180,7 +198,7 @@ namespace ImmuneVector.InputSystem
             return ActiveScheme switch
             {
                 ActiveInputScheme.Gamepad => $"D-PAD/STICK Move  |  A/RT {diveLabel}  |  X/LB Clot  |  START Pause",
-                ActiveInputScheme.Touch => $"DRAG ANYWHERE Move  |  TAP FRAME Drive  |  2ND FINGER {diveLabel}",
+                ActiveInputScheme.Touch => $"DRAG Move  |  LIFT FINGER Undo Cut  |  TAP FRAME Drive  |  2ND FINGER {diveLabel}",
                 _ => $"WASD Move  |  SPACE {diveLabel}  |  E Clot  |  CLICK FRAME Drive  |  ESC Menu  |  F11 Full"
             };
         }

@@ -16,7 +16,13 @@ namespace ImmuneVector.Core
         TurretAmplifier = 8,
         LeechShield = 9,
         LaserMatrix = 10,
-        BioMagnet = 11
+        BioMagnet = 11,
+        StemRepair = 12,
+        PhaseDash = 13,
+        ChainLysis = 14,
+        BioDecoy = 15,
+        ReaperEdge = 16,
+        StaticWeb = 17
     }
 
     public enum ApexSpliceId : byte
@@ -24,14 +30,18 @@ namespace ImmuneVector.Core
         AbsoluteZeroShatter = 0, // CryoWake + VolatileSeam
         ChronoScalpel = 1,       // WitchTimeGraze + HyperFilament
         TeslaMembrane = 2,       // ArcPerimeter + OverclockClot
-        GoldenSymbiosis = 3      // EnzymeSiphon + LeechShield
+        GoldenSymbiosis = 3,     // EnzymeSiphon + LeechShield
+        ImmortalShell = 4,       // StemRepair + MicroCauterize
+        PrismOverdrive = 5,      // PhaseDash + LaserMatrix
+        CytokineStorm = 6        // ChainLysis + TurretAmplifier
     }
 
     public enum MythicCoreId : byte
     {
         PhoenixMembrane = 0,
         MirrorNanobot = 1,
-        SingularityPulse = 2
+        SingularityPulse = 2,
+        AegisReactor = 3
     }
 
     public enum NanobotChassisId : byte
@@ -59,7 +69,9 @@ namespace ImmuneVector.Core
         AlveolarSpore = 2,
         MyelinWeaver = 3,
         CytokineTwins = 4,
-        PrionCrystal = 5
+        PrionCrystal = 5,
+        HepaticHydra = 6,
+        RenalColossus = 7
     }
 
     public enum AchievementId : byte
@@ -157,7 +169,8 @@ namespace ImmuneVector.Core
         public int StageNumber { get; set; } = 1;
         public int Score { get; set; }
         public int Enzymes { get; set; }
-        public int Lives { get; set; } = 3;
+        public int Lives { get; set; } = 5;
+        public int RunMaxLives { get; set; } = 5;
         public int Chassis { get; set; }
         public int Pacts { get; set; }
         public int UpgradeSpeedLv { get; set; }
@@ -186,9 +199,9 @@ namespace ImmuneVector.Core
 
     public static class RoguelikeCatalog
     {
-        public const int MutationCount = 12;
-        public const int ApexSpliceCount = 4;
-        public const int MythicCoreCount = 3;
+        public const int MutationCount = 18;
+        public const int ApexSpliceCount = 7;
+        public const int MythicCoreCount = 4;
         public const int ChassisCount = 4;
         public const int AchievementCount = 8;
 
@@ -198,7 +211,8 @@ namespace ImmuneVector.Core
                 "Cutting trail chills nearby viruses by 42%.",
                 MutationId.VolatileSeam, ApexSpliceId.AbsoluteZeroShatter),
             new MutationDef(MutationId.MicroCauterize, "MICRO-CAUTERIZE", "ARMOR",
-                "Lower permanent Cauterize threshold to 11%."),
+                "Lower permanent Cauterize threshold to 11%.",
+                MutationId.StemRepair, ApexSpliceId.ImmortalShell),
             new MutationDef(MutationId.WitchTimeGraze, "WITCH-TIME GRAZE", "CHRONO",
                 "Near-miss grazes slow viruses for 1.3s.",
                 MutationId.HyperFilament, ApexSpliceId.ChronoScalpel),
@@ -218,29 +232,46 @@ namespace ImmuneVector.Core
                 "-35% Clot cooldown and +0.4s shield.",
                 MutationId.ArcPerimeter, ApexSpliceId.TeslaMembrane),
             new MutationDef(MutationId.TurretAmplifier, "TURRET AMP", "TURRET",
-                "Bio-Turrets fire 40% faster twin bolts."),
+                "Bio-Turrets fire 40% faster twin bolts.",
+                MutationId.ChainLysis, ApexSpliceId.CytokineStorm),
             new MutationDef(MutationId.LeechShield, "LEECH SHIELD", "SUSTAIN",
                 "Popping viruses restores +25 Shield.",
                 MutationId.EnzymeSiphon, ApexSpliceId.GoldenSymbiosis),
             new MutationDef(MutationId.LaserMatrix, "LASER MATRIX", "LASER",
-                "Start every slide with Antibody Laser."),
+                "Start every slide with Antibody Laser.",
+                MutationId.PhaseDash, ApexSpliceId.PrismOverdrive),
             new MutationDef(MutationId.BioMagnet, "BIO-MAGNET", "LOOT",
-                "Extra Bio-Node spawns and +30% trap score.")
+                "Extra Bio-Node spawns and +30% trap score."),
+            new MutationDef(MutationId.StemRepair, "STEM REPAIR", "RENEW",
+                "Flawless clear restores +1 HP; bold cuts +30 SHD.",
+                MutationId.MicroCauterize, ApexSpliceId.ImmortalShell),
+            new MutationDef(MutationId.PhaseDash, "PHASE DASH", "PHASE",
+                "Clot Pulse phases through bolts, Bile & Miasma.",
+                MutationId.LaserMatrix, ApexSpliceId.PrismOverdrive),
+            new MutationDef(MutationId.ChainLysis, "CHAIN LYSIS", "LYSIS",
+                "Virus pops chill & crack nearby pathogens.",
+                MutationId.TurretAmplifier, ApexSpliceId.CytokineStorm),
+            new MutationDef(MutationId.BioDecoy, "BIO-DECOY", "DECOY",
+                "Diving drops a decoy luring Hunters & Boss lunges."),
+            new MutationDef(MutationId.ReaperEdge, "REAPER EDGE", "REAPER",
+                ">=22% cuts deal 2x boss damage & +40% Enzymes."),
+            new MutationDef(MutationId.StaticWeb, "STATIC WEB", "STATIC",
+                "Trail slows bolts by 45% & blocks 1 hit per cut.")
         };
 
         public static readonly ChassisDef[] ChassisList =
         {
-            new ChassisDef(NanobotChassisId.Vector01, "VECTOR-01", "Balanced surgical scalpel (3 Lives).",
-                unlockCost: 0, baseLives: 3, speedMult: 1.0f, shieldDrainMult: 1.0f, rewardMult: 1.0f,
+            new ChassisDef(NanobotChassisId.Vector01, "VECTOR-01", "Balanced surgical scalpel (5 Lives).",
+                unlockCost: 0, baseLives: 5, speedMult: 1.0f, shieldDrainMult: 1.0f, rewardMult: 1.0f,
                 startsWithClotAegis: false, starterMutation: null),
             new ChassisDef(NanobotChassisId.AegisCell, "AEGIS-CELL", "Starts with Clot-Aegis & -25% shield drain.",
-                unlockCost: 80, baseLives: 3, speedMult: 0.96f, shieldDrainMult: 0.75f, rewardMult: 1.05f,
+                unlockCost: 80, baseLives: 5, speedMult: 0.96f, shieldDrainMult: 0.75f, rewardMult: 1.05f,
                 startsWithClotAegis: true, starterMutation: null),
-            new ChassisDef(NanobotChassisId.VoltNeedle, "VOLT-NEEDLE", "+18% speed & Hyper-Filament (2 Lives).",
-                unlockCost: 140, baseLives: 2, speedMult: 1.16f, shieldDrainMult: 1.0f, rewardMult: 1.25f,
+            new ChassisDef(NanobotChassisId.VoltNeedle, "VOLT-NEEDLE", "+18% speed & Hyper-Filament (4 Lives).",
+                unlockCost: 140, baseLives: 4, speedMult: 1.16f, shieldDrainMult: 1.0f, rewardMult: 1.25f,
                 startsWithClotAegis: false, starterMutation: MutationId.HyperFilament),
             new ChassisDef(NanobotChassisId.ReaperPhage, "REAPER-PHAGE", "+45% trap score & Enzyme Siphon.",
-                unlockCost: 220, baseLives: 3, speedMult: 1.04f, shieldDrainMult: 1.05f, rewardMult: 1.45f,
+                unlockCost: 220, baseLives: 5, speedMult: 1.04f, shieldDrainMult: 1.05f, rewardMult: 1.45f,
                 startsWithClotAegis: false, starterMutation: MutationId.EnzymeSiphon)
         };
 
@@ -253,6 +284,9 @@ namespace ImmuneVector.Core
             ApexSpliceId.ChronoScalpel => "CHRONO SCALPEL",
             ApexSpliceId.TeslaMembrane => "TESLA MEMBRANE",
             ApexSpliceId.GoldenSymbiosis => "GOLDEN SYMBIOSIS",
+            ApexSpliceId.ImmortalShell => "IMMORTAL SHELL",
+            ApexSpliceId.PrismOverdrive => "PRISM OVERDRIVE",
+            ApexSpliceId.CytokineStorm => "CYTOKINE STORM",
             _ => "APEX SPLICE"
         };
 
@@ -262,6 +296,9 @@ namespace ImmuneVector.Core
             ApexSpliceId.ChronoScalpel => "Witch-Time grants instant Hyper-Scalpel burst.",
             ApexSpliceId.TeslaMembrane => "Clot Pulse blasts rim Phages with lightning.",
             ApexSpliceId.GoldenSymbiosis => "Fever lasts +4s; +1 Life per 450 Enzymes.",
+            ApexSpliceId.ImmortalShell => "Every 2nd Cauterized cut grants Clot-Aegis +20 SHD.",
+            ApexSpliceId.PrismOverdrive => "Clot Pulse fires 8-way bolt nova & stuns bosses.",
+            ApexSpliceId.CytokineStorm => "Chain Lysis launches 2 homing bolts at threats.",
             _ => ""
         };
 
@@ -270,6 +307,7 @@ namespace ImmuneVector.Core
             MythicCoreId.PhoenixMembrane => "PHOENIX MEMBRANE",
             MythicCoreId.MirrorNanobot => "MIRROR NANOBOT",
             MythicCoreId.SingularityPulse => "SINGULARITY PULSE",
+            MythicCoreId.AegisReactor => "AEGIS REACTOR",
             _ => "MYTHIC CORE"
         };
 
@@ -278,12 +316,13 @@ namespace ImmuneVector.Core
             MythicCoreId.PhoenixMembrane => "1 fatal sever converts into a Cauterize nova.",
             MythicCoreId.MirrorNanobot => "Spectral twin fires bolts from opposite wall.",
             MythicCoreId.SingularityPulse => "Bold cuts pull nearby viruses inward & stun.",
+            MythicCoreId.AegisReactor => "Start each slide with Clot-Aegis & allied turret.",
             _ => ""
         };
 
         public static OrganBossKind GetOrganBoss(int stageNumber)
         {
-            int idx = Math.Max(0, stageNumber - 1) % 6;
+            int idx = Math.Max(0, stageNumber - 1) % 8;
             return (OrganBossKind)idx;
         }
 
@@ -295,6 +334,8 @@ namespace ImmuneVector.Core
             OrganBossKind.MyelinWeaver => "IV - NEURAL",
             OrganBossKind.CytokineTwins => "V - LYMPHATIC",
             OrganBossKind.PrionCrystal => "VI - MARROW",
+            OrganBossKind.HepaticHydra => "VII - HEPATIC",
+            OrganBossKind.RenalColossus => "VIII - RENAL",
             _ => "I - CARDIAC"
         };
 
@@ -306,6 +347,8 @@ namespace ImmuneVector.Core
             OrganBossKind.MyelinWeaver => "MYELIN WEAVER",
             OrganBossKind.CytokineTwins => "CYTOKINE TWINS",
             OrganBossKind.PrionCrystal => "PRION CRYSTAL",
+            OrganBossKind.HepaticHydra => "HEPATIC HYDRA",
+            OrganBossKind.RenalColossus => "RENAL COLOSSUS",
             _ => "APEX PATHOGEN"
         };
 
@@ -317,6 +360,8 @@ namespace ImmuneVector.Core
             OrganBossKind.MyelinWeaver => "Projects crackling neural laser tripwires.",
             OrganBossKind.CytokineTwins => "Split the linked pair with a slice to sever tether!",
             OrganBossKind.PrionCrystal => "Phase-blinks unless chilled by Cryo!",
+            OrganBossKind.HepaticHydra => "Fires 5-bolt acid fans & corrodes Healing edges.",
+            OrganBossKind.RenalColossus => "Projects 4-way prism tripwire crosses.",
             _ => ""
         };
 

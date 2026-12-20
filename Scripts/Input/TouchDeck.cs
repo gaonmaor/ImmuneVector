@@ -27,6 +27,7 @@ namespace ImmuneVector.InputSystem
         private bool _hasDragged;
         private bool _isDraggingNow;
         private bool _abilityJustPressed;
+        private bool _cancelCutRequested;
         private float _abilityCooldownRatio;
         private bool _abilityActive;
         private DiveMode _diveMode = DiveMode.ModernPushToDive;
@@ -80,6 +81,13 @@ namespace ImmuneVector.InputSystem
             return v;
         }
 
+        public bool ConsumeCancelCutRequested()
+        {
+            bool v = _cancelCutRequested;
+            _cancelCutRequested = false;
+            return v;
+        }
+
         public void ResetTouches()
         {
             _moveTouchId = -1;
@@ -90,6 +98,7 @@ namespace ImmuneVector.InputSystem
             _hasDragged = false;
             _isDraggingNow = false;
             _abilityJustPressed = false;
+            _cancelCutRequested = false;
             QueueRedraw();
         }
 
@@ -194,6 +203,7 @@ namespace ImmuneVector.InputSystem
                     {
                         OnFrameTapped?.Invoke(target);
                     }
+                    _cancelCutRequested = true;
                     _moveTouchId = -1;
                     CurrentDir = CardinalDir.None;
                     _hasDragged = false;
