@@ -32,6 +32,7 @@ namespace ImmuneVector.Tests
             Run("Organ gimmicks: Cardiac HeartbeatPulse & Vascular ArterialCurrent work", TestOrganGimmicksHeartbeatAndCurrent);
             Run("Stage 3 purifies MiasmaCloud & Stage 4 hijacks SynapticPylon into turret", TestHazardPurifyMiasmaAndSynapseHijack);
             Run("MarrowCrystal forces Cauterized cut & Stage 7 enters Cycle 2 escalation", TestMarrowCrystalCauterizeAndCycleEscalation);
+            Run("Responsive board dimensions adapt on Title, defer in Playing, and cut accurately", TestResponsiveBoardDimensions);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -619,6 +620,60 @@ namespace ImmuneVector.Tests
             Assert(sim.ActiveBlueprint.Cycle == 2, $"Stage 7 must be Cycle 2, got {sim.ActiveBlueprint.Cycle}");
             Assert(sim.Bosses.Count >= 2, $"Cycle 2 Stage 7 must escalate to 2+ bosses, got {sim.Bosses.Count}");
             Assert(sim.Viruses.Exists(v => v.IsElite), "Cycle 2 Stage 7 must spawn Elite viruses");
+        }
+
+        private static void TestResponsiveBoardDimensions()
+        {
+            var (wideW, wideH) = GameSimulation.ComputeResponsiveGridSize(2.0f);
+            var (hdW, hdH) = GameSimulation.ComputeResponsiveGridSize(1.9f);
+            var (portW, portH) = GameSimulation.ComputeResponsiveGridSize(0.48f);
+
+            Assert(wideW > wideH && wideW % 2 == 0 && wideH % 2 == 0, $"Widescreen grid must be even and landscape, got {wideW}x{wideH}");
+            Assert(Math.Abs(wideW * wideH - 12000) <= 2200, $"Widescreen cell area drifted too far: {wideW * wideH}");
+            Assert(hdW > hdH && Math.Abs((float)hdW / hdH - 1.9f) < 0.15f, $"16:9 grid aspect mismatch: {hdW}x{hdH}");
+            Assert(portH > portW && portW % 2 == 0 && portH % 2 == 0, $"Portrait grid must be even and taller than wide, got {portW}x{portH}");
+            Assert(Math.Abs(portW * portH - 12000) <= 2200, $"Portrait cell area drifted too far: {portW * portH}");
+
+            // On Title, SetPreferredBoardSize resizes immediately
+            var sim = new GameSimulation(new GameConfig(), seed: 123);
+            Assert(sim.Phase == SimPhase.Title, "New simulation must start in Title phase");
+            bool resizedNow = sim.SetPreferredBoardSize(wideW, wideH);
+            Assert(resizedNow && sim.Board.Width == wideW && sim.Board.Height == wideH,
+                $"Expected immediate Title resize to {wideW}x{wideH}, got {sim.Board.Width}x{sim.Board.Height}");
+
+            // Verify cutting & flood-fill work accurately on the widescreen board
+            sim.StartNewRun();
+            sim.Bosses.RemoveRange(1, sim.Bosses.Count - 1);
+            sim.Boss.Position = new Vec2(wideW * 0.78f, wideH * 0.5f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Phages.Clear();
+            sim.Hazards.Clear();
+            for (int step = 0; step < 120 && sim.Board.ClearedPercent < 1f; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            Assert(sim.Board.ClearedPercent > 40f && sim.Board.ClearedPercent < 60f,
+                $"Expected ~50% center slice on widescreen board {wideW}x{wideH}, got {sim.Board.ClearedPercent:0.1}%");
+
+            // During Playing, resizing must defer until NextStage()
+            bool deferred = sim.SetPreferredBoardSize(portW, portH);
+            Assert(!deferred && sim.Board.Width == wideW && sim.Board.Height == wideH,
+                "Preferred size change during Playing must not disrupt active board");
+
+            sim.NextStage();
+            Assert(sim.Board.Width == portW && sim.Board.Height == portH,
+                $"NextStage must apply deferred portrait size {portW}x{portH}, got {sim.Board.Width}x{sim.Board.Height}");
+
+            // Verify cutting & flood-fill work accurately on the portrait board
+            sim.Bosses.RemoveRange(1, sim.Bosses.Count - 1);
+            sim.Boss.Position = new Vec2(portW * 0.78f, portH * 0.5f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Viruses.Clear();
+            sim.Phages.Clear();
+            sim.Hazards.Clear();
+            for (int step = 0; step < 240 && sim.Board.ClearedPercent < 1f; step++)
+                sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            Assert(sim.Board.ClearedPercent > 40f && sim.Board.ClearedPercent < 60f,
+                $"Expected ~50% center slice on portrait board {portW}x{portH}, got {sim.Board.ClearedPercent:0.1}%");
         }
     }
 }

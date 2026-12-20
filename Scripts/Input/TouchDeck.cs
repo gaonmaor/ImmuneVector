@@ -33,6 +33,8 @@ namespace ImmuneVector.InputSystem
 
         private Rect2 _arenaRect;
         private float _topHudHeight = 54f;
+        private float _safeRight;
+        private float _safeBottom;
         private BoardGrid? _board;
         private Vector2 _boostCenter;
         private float _boostRadius = 32f;
@@ -53,11 +55,13 @@ namespace ImmuneVector.InputSystem
             _labelFont = GD.Load<Font>("res://Assets/Fonts/Rajdhani-Bold.ttf") ?? ThemeDB.FallbackFont;
         }
 
-        public void ConfigureArena(Rect2 arenaRect, float topHudHeight, BoardGrid board)
+        public void ConfigureArena(Rect2 arenaRect, float topHudHeight, BoardGrid board, float safeRight = 0f, float safeBottom = 0f)
         {
             _arenaRect = arenaRect;
             _topHudHeight = topHudHeight;
             _board = board;
+            _safeRight = safeRight;
+            _safeBottom = safeBottom;
             UpdatePillGeometry();
         }
 
@@ -101,10 +105,10 @@ namespace ImmuneVector.InputSystem
             if (sz.X <= 1f || sz.Y <= 1f) return;
 
             float minDim = MathF.Min(sz.X, sz.Y);
-            _boostRadius = Math.Clamp(minDim * 0.055f, 28f, 40f);
+            _boostRadius = Math.Clamp(minDim * 0.058f, 30f, 44f);
             _abilityRadius = _boostRadius * 0.92f;
             float pad = 18f;
-            _boostCenter = new Vector2(sz.X - _boostRadius - pad, sz.Y - _boostRadius - pad);
+            _boostCenter = new Vector2(sz.X - _boostRadius - pad - _safeRight, sz.Y - _boostRadius - pad - _safeBottom);
             _abilityCenter = new Vector2(_boostCenter.X - _boostRadius * 2.35f, _boostCenter.Y);
         }
 

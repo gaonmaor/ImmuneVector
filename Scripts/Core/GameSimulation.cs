@@ -6,7 +6,7 @@ namespace ImmuneVector.Core
     public sealed class GameSimulation
     {
         public GameConfig Config { get; }
-        public BoardGrid Board { get; }
+        public BoardGrid Board { get; private set; }
         public PlayerController Player { get; }
         public List<BossEntity> Bosses { get; } = new List<BossEntity>(4);
         public BossEntity Boss => Bosses[0];
@@ -76,7 +76,9 @@ namespace ImmuneVector.Core
         public Vec2 ThreatTrailPos { get; private set; }
         public float ThreatProximityRatio { get; private set; } // 0 = far, 1 = imminent
 
-        private readonly FloodFillSolver _solver;
+        private FloodFillSolver _solver;
+        private int _preferredGridWidth;
+        private int _preferredGridHeight;
         private Random _rng;
         private readonly List<GridPoint> _bossSeeds = new List<GridPoint>(4);
 
@@ -107,6 +109,8 @@ namespace ImmuneVector.Core
         public GameSimulation(GameConfig? config = null, int seed = 1337)
         {
             Config = config ?? new GameConfig();
+            _preferredGridWidth = Config.GridWidth;
+            _preferredGridHeight = Config.GridHeight;
             Board = new BoardGrid(Config.GridWidth, Config.GridHeight);
             Player = new PlayerController();
             Bosses.Add(new BossEntity());
@@ -114,6 +118,41 @@ namespace ImmuneVector.Core
             _rng = new Random(seed);
             SetupStage(1, resetRun: true);
             Phase = SimPhase.Title;
+        }
+
+        public static (int Width, int Height) ComputeResponsiveGridSize(float availableAspect, int targetArea = 12000)
+        {
+            float clampedAspect = Math.Clamp(availableAspect, 0.48f, 2.15f);
+            int w = (int)MathF.Round(MathF.Sqrt(targetArea * clampedAspect) * 0.5f) * 2;
+            int h = (int)MathF.Round(MathF.Sqrt(targetArea / clampedAspect) * 0.5f) * 2;
+            w = Math.Clamp(w, 68, 176);
+            h = Math.Clamp(h, 68, 176);
+            return (w, h);
+        }
+
+        public bool SetPreferredBoardSize(int width, int height)
+        {
+            _preferredGridWidth = Math.Clamp(width, 40, 240);
+            _preferredGridHeight = Math.Clamp(height, 40, 240);
+
+            if (Phase == SimPhase.Title && (Board.Width != _preferredGridWidth || Board.Height != _preferredGridHeight))
+            {
+                ApplyPreferredBoardSize();
+                SetupStage(1, resetRun: true);
+                Phase = SimPhase.Title;
+                return true;
+            }
+            return false;
+        }
+
+        private void ApplyPreferredBoardSize()
+        {
+            if (Board.Width == _preferredGridWidth && Board.Height == _preferredGridHeight)
+                return;
+            Config.GridWidth = _preferredGridWidth;
+            Config.GridHeight = _preferredGridHeight;
+            Board = new BoardGrid(Config.GridWidth, Config.GridHeight);
+            _solver = new FloodFillSolver(Config.GridWidth, Config.GridHeight);
         }
 
         public void StartNewRun(RunSetup? setup = null)
@@ -355,6 +394,7 @@ namespace ImmuneVector.Core
 
         public void SetupStage(int stageNumber, bool resetRun)
         {
+            ApplyPreferredBoardSize();
             StageNumber = Math.Max(1, stageNumber);
             if (resetRun)
             {

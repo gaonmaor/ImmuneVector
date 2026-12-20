@@ -50,6 +50,11 @@ namespace ImmuneVector
 
         // Clean minimalist Top HUD
         private PanelContainer _topHudBar = null!;
+        private MarginContainer _topHudMargin = null!;
+        private HBoxContainer _hudTopRow = null!;
+        private HBoxContainer _hudSecondRow = null!;
+        private VBoxContainer _hudMidCol = null!;
+        private bool _hudInPortraitMode;
         private Label _lblSector = null!;
         private Label _lblCleared = null!;
         private ClearanceBar _clearanceBar = null!;
@@ -107,6 +112,7 @@ namespace ImmuneVector
 
         // Field Guide Page
         private VBoxContainer _pageGuide = null!;
+        private BoxContainer _guideCols = null!;
         private Button _btnGuideBack = null!;
         private Label _modalFooter = null!;
 
@@ -114,7 +120,7 @@ namespace ImmuneVector
         private ColorRect _draftBackdrop = null!;
         private PanelContainer _draftPanel = null!;
         private Label _draftSubtitle = null!;
-        private HBoxContainer _draftCardsRow = null!;
+        private BoxContainer _draftCardsRow = null!;
         private readonly PanelContainer[] _draftCards = new PanelContainer[3];
         private readonly ColorRect[] _draftFoils = new ColorRect[3];
         private readonly ShaderMaterial?[] _draftFoilMats = new ShaderMaterial?[3];
@@ -139,6 +145,13 @@ namespace ImmuneVector
         private float _stageClearDelayTimer;
         private float _foilTime;
         private int _bankedEnzymesThisRun;
+
+        private Vector2 _lastViewportSize;
+        private Vector2I _lastWindowSize;
+        private Rect2I _lastSafeArea;
+        private bool _layoutDirty = true;
+        private bool _isUpdatingScale;
+        private float _orientationSettleTimer;
 
         private readonly Queue<(string Mode, string Path)> _captureQueue = new Queue<(string, string)>();
         private int _captureWaitFrames;
@@ -183,8 +196,8 @@ namespace ImmuneVector
             _renderer.SetQuality(_profile.EffectiveQuality);
 
             BuildUi();
-            GetViewport().SizeChanged += UpdateResponsiveLayout;
-            UpdateResponsiveLayout();
+            GetViewport().SizeChanged += OnViewportSizeChanged;
+            SyncViewportScaleAndLayout(force: true);
 
             bool skipSplash = false;
             string[] args = OS.GetCmdlineUserArgs();
@@ -295,6 +308,19 @@ namespace ImmuneVector
         public override void _Process(double delta)
         {
             float dt = (float)delta;
+            if (_orientationSettleTimer > 0f)
+                _orientationSettleTimer = MathF.Max(0f, _orientationSettleTimer - dt);
+            Vector2 vpNow = GetViewportRect().Size;
+            bool needLayout = _layoutDirty || vpNow != _lastViewportSize;
+            if (!needLayout && IsMobile)
+            {
+                Vector2I winNow = DisplayServer.WindowGetSize();
+                if (winNow != _lastWindowSize || (_orientationSettleTimer > 0f && DisplayServer.GetDisplaySafeArea() != _lastSafeArea))
+                    needLayout = true;
+            }
+            if (needLayout)
+                SyncViewportScaleAndLayout(force: false);
+
             _foilTime += dt;
             for (int i = 0; i < 3; i++)
                 _draftFoilMats[i]?.SetShaderParameter("u_time", _foilTime + i * 0.7f);
@@ -491,6 +517,7 @@ namespace ImmuneVector
         private void BeginNextCapture()
         {
             if (_captureQueue.Count == 0) return;
+            SyncViewportScaleAndLayout(force: true);
             var (mode, path) = _captureQueue.Dequeue();
             _activeCapturePath = path;
 
@@ -517,9 +544,9 @@ namespace ImmuneVector
             {
                 _splash.Skip();
                 StartNewGame();
-                _sim.Boss.Position = new Vec2(88f, 36f);
+                _sim.Boss.Position = new Vec2(_sim.Board.Width * 0.72f, _sim.Board.Height * 0.36f);
                 foreach (var v in _sim.Viruses)
-                    v.Position = new Vec2(MathF.Max(v.Position.X, 55f), MathF.Min(v.Position.Y, 68f));
+                    v.Position = new Vec2(MathF.Max(v.Position.X, _sim.Board.Width * 0.46f), MathF.Min(v.Position.Y, _sim.Board.Height * 0.68f));
                 for (int s = 0; s < 30; s++)
                     _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Left });
                 for (int s = 0; s < 58; s++)
@@ -906,6 +933,96 @@ namespace ImmuneVector
             };
         }
 
+        private void OnViewportSizeChanged()
+        {
+            if (_isUpdatingScale) return;
+            _layoutDirty = true;
+            _orientationSettleTimer = IsMobile ? 1.2f : 0.25f;
+        }
+
+        private void SyncViewportScaleAndLayout(bool force)
+        {
+            if (_isUpdatingScale) return;
+            _isUpdatingScale = true;
+            try
+            {
+                var root = GetTree().Root;
+                Vector2I winSize = DisplayServer.WindowGetSize();
+                if (IsMobile && (winSize.X <= 0 || winSize.Y <= 0))
+                    winSize = DisplayServer.ScreenGetSize();
+
+                bool winChanged = winSize != _lastWindowSize;
+                bool wantPortrait = (winSize.X > 0 && winSize.Y > 0)
+                    ? winSize.Y > winSize.X
+                    : GetViewportRect().Size.Y > GetViewportRect().Size.X;
+                Vector2I targetScale = wantPortrait ? new Vector2I(720, 1280) : new Vector2I(1280, 720);
+
+                if (IsMobile)
+                {
+                    if (winSize.X > 0 && winSize.Y > 0 && root.Size != winSize)
+                        root.Size = winSize;
+                    root.ContentScaleMode = Window.ContentScaleModeEnum.CanvasItems;
+                    root.ContentScaleAspect = Window.ContentScaleAspectEnum.Expand;
+                    if (winChanged || root.ContentScaleSize != targetScale)
+                    {
+                        root.ContentScaleSize = new Vector2I(targetScale.X + 1, targetScale.Y);
+                        root.ContentScaleSize = targetScale;
+                    }
+                    if (winSize.X > 0 && winSize.Y > 0)
+                    {
+                        RenderingServer.ViewportAttachToScreen(
+                            root.GetViewportRid(),
+                            new Rect2(0, 0, winSize.X, winSize.Y),
+                            (int)DisplayServer.MainWindowId);
+                    }
+                }
+                else if (root.ContentScaleSize != targetScale)
+                {
+                    root.ContentScaleSize = targetScale;
+                }
+
+                _lastWindowSize = winSize;
+                _layoutDirty = false;
+                if (IsMobile)
+                    _lastSafeArea = DisplayServer.GetDisplaySafeArea();
+                UpdateResponsiveLayout();
+                _lastViewportSize = GetViewportRect().Size;
+            }
+            finally
+            {
+                _isUpdatingScale = false;
+            }
+        }
+
+        private void UpdateHudOrientationLayout(bool isPortrait, float safeLeft, float safeTop, float safeRight)
+        {
+            int padL = (int)MathF.Ceiling(safeLeft) + (isPortrait ? 10 : 12);
+            int padR = (int)MathF.Ceiling(safeRight) + (isPortrait ? 10 : 12);
+            int padT = (int)MathF.Ceiling(safeTop) + 3;
+            _topHudMargin.AddThemeConstantOverride("margin_left", padL);
+            _topHudMargin.AddThemeConstantOverride("margin_right", padR);
+            _topHudMargin.AddThemeConstantOverride("margin_top", padT);
+            _topHudMargin.AddThemeConstantOverride("margin_bottom", 3);
+
+            if (isPortrait != _hudInPortraitMode)
+            {
+                _hudInPortraitMode = isPortrait;
+                if (isPortrait)
+                {
+                    _hudTopRow.RemoveChild(_hudMidCol);
+                    _hudSecondRow.AddChild(_hudMidCol);
+                    _hudSecondRow.Visible = true;
+                }
+                else
+                {
+                    _hudSecondRow.RemoveChild(_hudMidCol);
+                    _hudTopRow.AddChild(_hudMidCol);
+                    _hudTopRow.MoveChild(_hudMidCol, 1);
+                    _hudSecondRow.Visible = false;
+                }
+            }
+        }
+
         private void UpdateResponsiveLayout()
         {
             Vector2 vp = GetViewportRect().Size;
@@ -914,12 +1031,33 @@ namespace ImmuneVector
             bool isPortrait = vp.Y > vp.X;
             bool showPills = ShouldShowTouchPills(vp);
 
+            float safeLeft = 0f, safeTop = 0f, safeRight = 0f, safeBottom = 0f;
+            if (IsMobile)
+            {
+                Vector2I winSize = DisplayServer.WindowGetSize();
+                if (winSize.X <= 0 || winSize.Y <= 0) winSize = DisplayServer.ScreenGetSize();
+                if (winSize.X > 0 && winSize.Y > 0)
+                {
+                    Rect2I safe = DisplayServer.GetDisplaySafeArea();
+                    if (safe.Size.X > 0 && safe.Size.Y > 0 && safe.Size.X <= winSize.X && safe.Size.Y <= winSize.Y)
+                    {
+                        float scaleX = vp.X / winSize.X;
+                        float scaleY = vp.Y / winSize.Y;
+                        safeLeft = Math.Clamp(safe.Position.X * scaleX, 0f, 72f);
+                        safeTop = Math.Clamp(safe.Position.Y * scaleY, 0f, 72f);
+                        safeRight = Math.Clamp((winSize.X - (safe.Position.X + safe.Size.X)) * scaleX, 0f, 72f);
+                        safeBottom = Math.Clamp((winSize.Y - (safe.Position.Y + safe.Size.Y)) * scaleY, 0f, 64f);
+                    }
+                }
+            }
+
             // Sleek, minimized HUD bar & zero bottom arrow pad -> maximum playfield size on EVERY platform!
-            float topBarHeight = isPortrait ? 56f : 48f;
-            float promptHeight = showPills ? 18f : 22f;
+            float hudContentH = isPortrait ? 68f : 44f;
+            UpdateHudOrientationLayout(isPortrait, safeLeft, safeTop, safeRight);
+            float topBarTotalH = MathF.Max(safeTop + hudContentH, _topHudBar.GetCombinedMinimumSize().Y);
 
             _topHudBar.Position = Vector2.Zero;
-            _topHudBar.Size = new Vector2(vp.X, topBarHeight);
+            _topHudBar.Size = new Vector2(vp.X, topBarTotalH);
 
             // Fullscreen transparent direct-touch overlay (active during gameplay only)
             _touchDeck.Visible = _sim.Phase == SimPhase.Playing && !_splash.IsPlaying;
@@ -927,15 +1065,28 @@ namespace ImmuneVector
             _touchDeck.Position = Vector2.Zero;
             _touchDeck.Size = vp;
 
-            _lblPrompt.Visible = true;
-            _lblPrompt.Position = new Vector2(8f, vp.Y - promptHeight);
-            _lblPrompt.Size = new Vector2(vp.X - 16f, promptHeight);
+            bool showPrompt = !IsMobile && !isPortrait;
+            float promptHeight = showPrompt ? 16f : 0f;
+            _lblPrompt.Visible = showPrompt;
+            if (showPrompt)
+            {
+                _lblPrompt.Position = new Vector2(safeLeft + 8f, vp.Y - safeBottom - promptHeight);
+                _lblPrompt.Size = new Vector2(MathF.Max(80f, vp.X - safeLeft - safeRight - 16f), promptHeight);
+            }
 
-            // Maximize the 6:5 microscope slide edge-to-edge inside available viewport
-            float padX = isPortrait ? 6f : 12f;
+            // Maximize viewport-adaptive microscope slide edge-to-edge inside safe area
+            float padX = isPortrait ? 6f : 8f;
             float padY = 5f;
-            float availW = MathF.Max(120f, vp.X - padX * 2f);
-            float availH = MathF.Max(120f, vp.Y - topBarHeight - promptHeight - padY * 2f);
+            float availLeft = safeLeft + padX;
+            float availRight = vp.X - safeRight - padX;
+            float availTop = topBarTotalH + padY;
+            float availBottom = vp.Y - safeBottom - promptHeight - padY;
+            float availW = MathF.Max(120f, availRight - availLeft);
+            float availH = MathF.Max(120f, availBottom - availTop);
+
+            var (prefW, prefH) = GameSimulation.ComputeResponsiveGridSize(availW / availH);
+            if (_sim.SetPreferredBoardSize(prefW, prefH))
+                _renderer.ApplySectorPalette(_sim.StageNumber);
 
             float targetAspect = (float)_sim.Board.Width / _sim.Board.Height;
             float arenaW = availW;
@@ -946,11 +1097,11 @@ namespace ImmuneVector
                 arenaW = arenaH * targetAspect;
             }
 
-            float arenaX = (vp.X - arenaW) * 0.5f;
-            float arenaY = topBarHeight + padY + (availH - arenaH) * 0.5f;
+            float arenaX = availLeft + (availW - arenaW) * 0.5f;
+            float arenaY = availTop + (availH - arenaH) * 0.5f;
             var arenaRect = new Rect2(arenaX, arenaY, arenaW, arenaH);
             _renderer.SetArenaRect(arenaRect);
-            _touchDeck.ConfigureArena(arenaRect, topBarHeight, _sim.Board);
+            _touchDeck.ConfigureArena(arenaRect, topBarTotalH, _sim.Board, safeRight, safeBottom);
 
             _modalBackdrop.Position = Vector2.Zero;
             _modalBackdrop.Size = vp;
@@ -959,25 +1110,43 @@ namespace ImmuneVector
             _splash.Position = Vector2.Zero;
             _splash.Size = vp;
 
+            _guideCols.Vertical = isPortrait;
+
             float cardW = _modalPage == ModalSubPage.BioLab || _modalPage == ModalSubPage.FieldGuide
-                ? Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.62f), 340f, 760f)
-                : Math.Clamp(vp.X * (isPortrait ? 0.90f : 0.46f), 330f, 590f);
-            float cardH = _modalPage == ModalSubPage.BioLab
-                ? Math.Clamp(vp.Y * 0.84f, 440f, 610f)
-                : _modalPage == ModalSubPage.Main && _sim.Phase == SimPhase.Title
-                    ? Math.Clamp(vp.Y * 0.72f, 420f, 540f)
-                    : Math.Clamp(vp.Y * 0.76f, 400f, 560f);
+                ? Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.62f), 340f, isPortrait ? 680f : 760f)
+                : Math.Clamp(vp.X * (isPortrait ? 0.92f : 0.46f), 330f, isPortrait ? 680f : 590f);
+            float cardH = isPortrait
+                ? (_modalPage == ModalSubPage.BioLab || _modalPage == ModalSubPage.FieldGuide
+                    ? Math.Clamp(vp.Y * 0.72f, 480f, 860f)
+                    : Math.Clamp(vp.Y * 0.56f, 460f, 760f))
+                : (_modalPage == ModalSubPage.BioLab
+                    ? Math.Clamp(vp.Y * 0.84f, 440f, 610f)
+                    : _modalPage == ModalSubPage.Main && _sim.Phase == SimPhase.Title
+                        ? Math.Clamp(vp.Y * 0.72f, 420f, 540f)
+                        : Math.Clamp(vp.Y * 0.76f, 400f, 560f));
             _modalCard.Position = new Vector2((vp.X - cardW) * 0.5f, (vp.Y - cardH) * 0.5f);
             _modalCard.Size = new Vector2(cardW, cardH);
 
-            float draftW = Math.Clamp(vp.X * (isPortrait ? 0.94f : 0.80f), 340f, 940f);
-            float draftH = Math.Clamp(vp.Y * (isPortrait ? 0.78f : 0.68f), 380f, 490f);
+            _draftCardsRow.Vertical = isPortrait;
+            _draftCardsRow.CustomMinimumSize = isPortrait ? new Vector2(0, 420) : new Vector2(0, 220);
+            for (int i = 0; i < 3; i++)
+            {
+                _draftArts[i].CustomMinimumSize = isPortrait ? new Vector2(120, 82) : new Vector2(180, 128);
+                _draftDescs[i].CustomMinimumSize = isPortrait ? new Vector2(0, 28) : new Vector2(0, 42);
+            }
+
+            float draftW = isPortrait
+                ? Math.Clamp(vp.X * 0.94f, 340f, 680f)
+                : Math.Clamp(vp.X * 0.82f, 640f, 960f);
+            float draftH = isPortrait
+                ? Math.Clamp(vp.Y * 0.80f, 620f, 1140f)
+                : Math.Clamp(vp.Y * 0.72f, 390f, 510f);
             _draftPanel.CustomMinimumSize = new Vector2(draftW, draftH);
             _draftPanel.Size = new Vector2(draftW, draftH);
             _draftPanel.Position = new Vector2((vp.X - draftW) * 0.5f, (vp.Y - draftH) * 0.5f);
 
-            float toastW = Math.Clamp(vp.X * 0.28f, 240f, 340f);
-            _toastPanel.Position = new Vector2(vp.X - toastW - 14f, topBarHeight + 10f);
+            float toastW = Math.Clamp(vp.X * (isPortrait ? 0.62f : 0.28f), 240f, 380f);
+            _toastPanel.Position = new Vector2(vp.X - safeRight - toastW - 14f, topBarTotalH + 10f);
             _toastPanel.Size = new Vector2(toastW, 56f);
         }
 
@@ -1068,7 +1237,11 @@ namespace ImmuneVector
                 return;
             }
 
-            if (!showModal) return;
+            if (!showModal)
+            {
+                UpdateResponsiveLayout();
+                return;
+            }
 
             RefreshSettingsButtonLabels();
             RefreshLabUi();
@@ -1310,62 +1483,78 @@ namespace ImmuneVector
             _uiLayer.AddChild(_rootUi);
 
             _topHudBar = new PanelContainer();
-            _topHudBar.AddThemeStyleboxOverride("panel", CreateGlassPanel(new Color(0.025f, 0.055f, 0.105f, 0.92f), new Color(0.20f, 0.74f, 0.90f, 0.46f), radius: 0));
+            var topStyle = CreateGlassPanel(new Color(0.025f, 0.055f, 0.105f, 0.92f), new Color(0.20f, 0.74f, 0.90f, 0.46f), radius: 0);
+            topStyle.BorderWidthLeft = 0;
+            topStyle.BorderWidthRight = 0;
+            topStyle.BorderWidthTop = 0;
+            topStyle.BorderWidthBottom = 2;
+            _topHudBar.AddThemeStyleboxOverride("panel", topStyle);
             _rootUi.AddChild(_topHudBar);
 
-            var topMargin = new MarginContainer();
-            topMargin.AddThemeConstantOverride("margin_left", 16);
-            topMargin.AddThemeConstantOverride("margin_right", 16);
-            topMargin.AddThemeConstantOverride("margin_top", 5);
-            topMargin.AddThemeConstantOverride("margin_bottom", 5);
-            _topHudBar.AddChild(topMargin);
+            _topHudMargin = new MarginContainer();
+            _topHudMargin.AddThemeConstantOverride("margin_left", 12);
+            _topHudMargin.AddThemeConstantOverride("margin_right", 12);
+            _topHudMargin.AddThemeConstantOverride("margin_top", 3);
+            _topHudMargin.AddThemeConstantOverride("margin_bottom", 3);
+            _topHudBar.AddChild(_topHudMargin);
 
-            var topHBox = new HBoxContainer();
-            topHBox.AddThemeConstantOverride("separation", 18);
-            topMargin.AddChild(topHBox);
+            var hudVBox = new VBoxContainer();
+            hudVBox.AddThemeConstantOverride("separation", 3);
+            _topHudMargin.AddChild(hudVBox);
+
+            _hudTopRow = new HBoxContainer();
+            _hudTopRow.AddThemeConstantOverride("separation", 12);
+            hudVBox.AddChild(_hudTopRow);
+
+            _hudSecondRow = new HBoxContainer { Visible = false, Alignment = BoxContainer.AlignmentMode.Center };
+            _hudSecondRow.AddThemeConstantOverride("separation", 10);
+            hudVBox.AddChild(_hudSecondRow);
 
             var leftCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            leftCol.AddThemeConstantOverride("separation", 3);
+            leftCol.AddThemeConstantOverride("separation", 2);
             var leftTop = new HBoxContainer();
-            leftTop.AddThemeConstantOverride("separation", 12);
+            leftTop.AddThemeConstantOverride("separation", 10);
             _lblSector = CreateHudLabel("I - CARDIAC (STG 1)", 14, new Color(1.0f, 0.88f, 0.44f), bold: true);
-            _lblCleared = CreateHudLabel("0% / 80%", 15, new Color(0.45f, 0.96f, 1.0f), bold: true);
+            _lblCleared = CreateHudLabel("0% / 80%", 14, new Color(0.45f, 0.96f, 1.0f), bold: true);
             leftTop.AddChild(_lblSector);
             leftTop.AddChild(_lblCleared);
-            _clearanceBar = new ClearanceBar { CustomMinimumSize = new Vector2(180, 11) };
+            _clearanceBar = new ClearanceBar { CustomMinimumSize = new Vector2(140, 9) };
             leftCol.AddChild(leftTop);
             leftCol.AddChild(_clearanceBar);
-            topHBox.AddChild(leftCol);
+            _hudTopRow.AddChild(leftCol);
 
-            var midCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
-            midCol.AddThemeConstantOverride("separation", 2);
+            _hudMidCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
+            _hudMidCol.AddThemeConstantOverride("separation", 1);
             var statusRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            statusRow.AddThemeConstantOverride("separation", 16);
-            _lblScore = CreateHudLabel("0   ENZ 0", 16, Colors.White, bold: true);
-            _lblLives = CreateHudLabel("HP 3", 16, new Color(1.0f, 0.36f, 0.50f), bold: true);
+            statusRow.AddThemeConstantOverride("separation", 12);
+            _lblScore = CreateHudLabel("0   ENZ 0", 15, Colors.White, bold: true);
+            _lblLives = CreateHudLabel("HP 3", 15, new Color(1.0f, 0.36f, 0.50f), bold: true);
             _lblShield = CreateHudLabel("SHD 100%", 13, new Color(0.38f, 0.95f, 1.0f), bold: true);
             _lblClot = CreateHudLabel("CLOT RDY", 13, new Color(0.32f, 1.0f, 0.78f), bold: true);
             statusRow.AddChild(_lblScore);
             statusRow.AddChild(_lblLives);
             statusRow.AddChild(_lblShield);
             statusRow.AddChild(_lblClot);
-            _lblBuffs = CreateHudLabel(string.Empty, 12, new Color(1.0f, 0.92f, 0.38f), bold: true);
+            _lblBuffs = CreateHudLabel(string.Empty, 11, new Color(1.0f, 0.92f, 0.38f), bold: true);
             _lblBuffs.HorizontalAlignment = HorizontalAlignment.Center;
-            midCol.AddChild(statusRow);
-            midCol.AddChild(_lblBuffs);
-            topHBox.AddChild(midCol);
+            _hudMidCol.AddChild(statusRow);
+            _hudMidCol.AddChild(_lblBuffs);
+            _hudTopRow.AddChild(_hudMidCol);
 
-            _btnFullscreen = CreateGlassButton("FULL", 34);
-            _btnFullscreen.CustomMinimumSize = new Vector2(68, 34);
+            _btnFullscreen = CreateGlassButton("FULL", 28);
+            _btnFullscreen.CustomMinimumSize = new Vector2(60, 28);
+            _btnFullscreen.AddThemeFontSizeOverride("font_size", 13);
+            _btnFullscreen.Visible = !IsMobile;
             _btnFullscreen.Pressed += ToggleFullscreen;
-            topHBox.AddChild(_btnFullscreen);
+            _hudTopRow.AddChild(_btnFullscreen);
 
-            _btnPause = CreateGlassButton("PAUSE", 34);
-            _btnPause.CustomMinimumSize = new Vector2(76, 34);
+            _btnPause = CreateGlassButton("PAUSE", 28);
+            _btnPause.CustomMinimumSize = new Vector2(68, 28);
+            _btnPause.AddThemeFontSizeOverride("font_size", 13);
             _btnPause.Pressed += () => _input.QueuePauseFromUi();
-            topHBox.AddChild(_btnPause);
+            _hudTopRow.AddChild(_btnPause);
 
-            _lblPrompt = CreateHudLabel(string.Empty, 12, new Color(0.70f, 0.86f, 0.96f, 0.82f));
+            _lblPrompt = CreateHudLabel(string.Empty, 11, new Color(0.70f, 0.86f, 0.96f, 0.82f));
             _lblPrompt.HorizontalAlignment = HorizontalAlignment.Center;
             _lblPrompt.VerticalAlignment = VerticalAlignment.Center;
             _rootUi.AddChild(_lblPrompt);
@@ -1656,8 +1845,8 @@ namespace ImmuneVector
             gMargin.AddThemeConstantOverride("margin_right", 14);
             gMargin.AddThemeConstantOverride("margin_top", 10);
             gMargin.AddThemeConstantOverride("margin_bottom", 10);
-            var gCols = new HBoxContainer();
-            gCols.AddThemeConstantOverride("separation", 14);
+            _guideCols = new BoxContainer { Vertical = false };
+            _guideCols.AddThemeConstantOverride("separation", 14);
 
             var colViruses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colViruses.AddThemeConstantOverride("separation", 3);
@@ -1689,10 +1878,10 @@ namespace ImmuneVector
             AddCompactRow(colNodes, "[BOMB / TURT] Purge / Turret", new Color(0.86f, 0.52f, 1.0f));
             AddCompactRow(colNodes, "[MYTHIC] Rare passive bio-core!", new Color(1.0f, 0.94f, 0.48f));
 
-            gCols.AddChild(colViruses);
-            gCols.AddChild(colBosses);
-            gCols.AddChild(colNodes);
-            gMargin.AddChild(gCols);
+            _guideCols.AddChild(colViruses);
+            _guideCols.AddChild(colBosses);
+            _guideCols.AddChild(colNodes);
+            gMargin.AddChild(_guideCols);
             guideBox.AddChild(gMargin);
             _pageGuide.AddChild(guideBox);
 
@@ -1733,7 +1922,7 @@ namespace ImmuneVector
             _draftSubtitle.HorizontalAlignment = HorizontalAlignment.Center;
             vbox.AddChild(_draftSubtitle);
 
-            _draftCardsRow = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 220) };
+            _draftCardsRow = new BoxContainer { Vertical = false, SizeFlagsVertical = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 220) };
             _draftCardsRow.AddThemeConstantOverride("separation", 14);
             vbox.AddChild(_draftCardsRow);
 

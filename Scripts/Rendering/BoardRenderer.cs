@@ -116,21 +116,14 @@ namespace ImmuneVector.Rendering
             BioVisualCraft.EnsureTextures();
 
             _labelFont = GD.Load<Font>("res://Assets/Fonts/Rajdhani-Bold.ttf") ?? ThemeDB.FallbackFont;
-            int w = sim.Board.Width;
-            int h = sim.Board.Height;
-            if (_maskBytes.Length != w * h * 4)
-            {
-                _maskBytes = new byte[w * h * 4];
-                _maskImage = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
-                _maskTexture = ImageTexture.CreateFromImage(_maskImage);
-            }
+            EnsureMaskBuffersMatchBoard();
 
             if (_boardSprite == null)
             {
                 var shader = GD.Load<Shader>("res://Shaders/darkfield_board.gdshader");
                 _boardMaterial = new ShaderMaterial { Shader = shader };
                 if (_maskTexture != null) _boardMaterial.SetShaderParameter("mask_tex", _maskTexture);
-                _boardMaterial.SetShaderParameter("grid_size", new Vector2(w, h));
+                _boardMaterial.SetShaderParameter("grid_size", new Vector2(sim.Board.Width, sim.Board.Height));
 
                 _boardSprite = new Sprite2D
                 {
@@ -146,7 +139,7 @@ namespace ImmuneVector.Rendering
             else if (_boardMaterial != null)
             {
                 if (_maskTexture != null) _boardMaterial.SetShaderParameter("mask_tex", _maskTexture);
-                _boardMaterial.SetShaderParameter("grid_size", new Vector2(w, h));
+                _boardMaterial.SetShaderParameter("grid_size", new Vector2(sim.Board.Width, sim.Board.Height));
                 _boardSprite.Texture = _maskTexture;
             }
 
@@ -797,9 +790,35 @@ namespace ImmuneVector.Rendering
                 _arenaRect.Size.Y / _sim.Board.Height);
         }
 
+        private void EnsureMaskBuffersMatchBoard()
+        {
+            if (_sim == null) return;
+            int w = _sim.Board.Width;
+            int h = _sim.Board.Height;
+            if (_maskBytes.Length != w * h * 4 || _maskImage == null || _maskTexture == null ||
+                _maskImage.GetWidth() != w || _maskImage.GetHeight() != h)
+            {
+                _maskBytes = new byte[w * h * 4];
+                _maskImage = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+                _maskTexture = ImageTexture.CreateFromImage(_maskImage);
+                _sim.Board.IsDirty = true;
+                if (_boardMaterial != null)
+                {
+                    _boardMaterial.SetShaderParameter("mask_tex", _maskTexture);
+                    _boardMaterial.SetShaderParameter("grid_size", new Vector2(w, h));
+                }
+                if (_boardSprite != null)
+                {
+                    _boardSprite.Texture = _maskTexture;
+                }
+            }
+        }
+
         private void UploadMaskIfDirty()
         {
-            if (_sim == null || _maskImage == null || _maskTexture == null || !_sim.Board.IsDirty)
+            if (_sim == null) return;
+            EnsureMaskBuffersMatchBoard();
+            if (_maskImage == null || _maskTexture == null || !_sim.Board.IsDirty)
                 return;
 
             var cells = _sim.Board.RawCells;
@@ -1269,7 +1288,9 @@ namespace ImmuneVector.Rendering
             alpha = Math.Clamp(alpha, 0f, 1f);
 
             var bp = _sim.ActiveBlueprint;
-            float bw = Math.Clamp(frameRect.Size.X * 0.64f, 340f, 620f);
+            float bw = frameRect.Size.X < 760f
+                ? Math.Clamp(frameRect.Size.X * 0.90f, 300f, MathF.Max(300f, frameRect.Size.X - 20f))
+                : Math.Clamp(frameRect.Size.X * 0.64f, 340f, 620f);
             float bh = Math.Clamp(frameRect.Size.Y * 0.145f, 62f, 82f);
             Rect2 box = new Rect2(frameRect.Position.X + (frameRect.Size.X - bw) * 0.5f, frameRect.Position.Y + 14f, bw, bh);
 
@@ -1322,7 +1343,9 @@ namespace ImmuneVector.Rendering
 
             // Compact Kill Stamp (short & instant readability, zero wall of text!)
             float bannerH = Math.Clamp(frameRect.Size.Y * 0.11f, 46f, 64f);
-            float bannerW = Math.Clamp(frameRect.Size.X * 0.52f, 280f, 460f);
+            float bannerW = frameRect.Size.X < 760f
+                ? Math.Clamp(frameRect.Size.X * 0.90f, 280f, MathF.Max(280f, frameRect.Size.X - 20f))
+                : Math.Clamp(frameRect.Size.X * 0.52f, 280f, 460f);
             Rect2 banner = new Rect2(frameRect.Position.X + (frameRect.Size.X - bannerW) * 0.5f, frameRect.Position.Y + 18f, bannerW, bannerH);
             ci.DrawRect(banner, new Color(0.14f, 0.02f, 0.06f, 0.94f), true);
             ci.DrawRect(banner, new Color(1.0f, 0.24f, 0.38f, 0.96f), false, 2.5f);

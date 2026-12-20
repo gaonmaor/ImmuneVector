@@ -30,11 +30,13 @@
             border: 0;
         }
         #canvas {
+            position: fixed;
+            inset: 0;
             margin: 0;
             padding: 0;
             border: 0;
-            width: 100vw;
-            height: 100vh;
+            width: 100%;
+            height: 100%;
             display: block;
             image-rendering: auto;
         }
@@ -44,9 +46,6 @@
             overflow: hidden;
             touch-action: none;
             font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-        }
-        #canvas {
-            display: block;
         }
         #canvas:focus {
             outline: none;
@@ -309,6 +308,14 @@
                     }
                 } catch (_) { }
             };
+
+            const queueViewportResize = () => {
+                requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+            };
+            document.addEventListener('fullscreenchange', queueViewportResize);
+            document.addEventListener('webkitfullscreenchange', queueViewportResize);
+            window.addEventListener('orientationchange', queueViewportResize);
+            window.visualViewport?.addEventListener('resize', queueViewportResize);
         }());
     </script>
 
