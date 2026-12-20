@@ -169,6 +169,31 @@ namespace ImmuneVector.Core
         public float SpeedCellsPerSec = 40.0f;
     }
 
+    public sealed class TrailChaseState
+    {
+        public bool Active;
+        public int StartIndex;
+        public float HeadIndexFloat;
+        public Vec2 Position;
+        public Vec2 OriginPos;
+        public float SpeedCellsPerSec = 42.0f;
+        public string KillerName = string.Empty;
+        public string CauseSummary = string.Empty;
+        public string CounterTip = string.Empty;
+
+        public void Reset()
+        {
+            Active = false;
+            StartIndex = 0;
+            HeadIndexFloat = 0f;
+            Position = default;
+            OriginPos = default;
+            KillerName = string.Empty;
+            CauseSummary = string.Empty;
+            CounterTip = string.Empty;
+        }
+    }
+
     public sealed class RegrowthController
     {
         public float CooldownTimer;

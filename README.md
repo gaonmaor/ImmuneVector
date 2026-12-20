@@ -1,4 +1,4 @@
-# Immune Vector `v0.9.0` — *Bioluminescent Roguelike Microscopic Volfied*
+# Immune Vector `v0.10.0` — *Bioluminescent Roguelike Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
@@ -6,8 +6,10 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 ---
 
-## Key Features (`v0.9.0` — Hall of Vectors Leaderboard & Between-Level Checkpoints)
+## Key Features (`v0.10.0` — Red Trail-Chase & Calm Precision Touch)
 
+- **Classic Volfied Red Trail-Chase Line:** When an enemy, boss, projectile, tripwire, or shock-ring touches your active cut line (away from your Nanobot body), instead of an instant hit a blazing **red chase line** ignites from the touch point and races toward you! Outrun it to the safe perimeter (slam Boost/Overdrive!) to complete the cut and score a **`NARROW ESCAPE! +500`** bonus — or get caught and hit! Direct hits on your Nanobot body still register immediately, and **Clot Shield** blocks the ignition cleanly.
+- **Calm, De-sensitized Direct Finger-Follow Touch:** Larger adaptive deadzone (`28px`), dominant-axis hysteresis (filters ~45° thumb wobbles), perpendicular-safe anchor tracking, and a `95ms` turn debounce prevent tiny accidental jitters from making rapid unwanted micro-movements while keeping intentional swipes and 90° turns crisp.
 - **Hall of Vectors Leaderboard (All-Time & Daily Outbreak Top 10):** Record your pilot callsign after every run on both **All-Time** and **Daily Outbreak** Top-10 boards, persisted across Desktop, Android, and WebAssembly (`localStorage` + `user://`!).
 - **Automatic Between-Level Checkpoint Saves:** Every cleared stage and Mutation Lab pick automatically commits a checkpoint (`HP X/Y`, Score, Enzymes, Mutations, Splices, Mythic Cores, and timestamp). Click **SAVE & EXIT TO TITLE** on the Stage Clear modal or pause menu anytime, then resume right where you left off with **CONTINUE CHECKPOINT**!
 
@@ -55,8 +57,8 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.9.0_Win64.zip`.
-- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.9.0.apk`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.9.0_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.10.0_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.10.0.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.10.0_Web_HTML5.zip`.
 - **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

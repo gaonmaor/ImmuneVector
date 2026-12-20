@@ -46,6 +46,9 @@ namespace ImmuneVector.Tests
             Run("Leaderboard ranking, sanitization, tie-breaks & Daily board work", TestLeaderboardRankingSanitizationAndDaily);
             Run("Between-level checkpoint save & restore preserves draft, stage, HP & build", TestBetweenLevelCheckpointSaveAndRestore);
             Run("Leaderboard JSON serialization round-trip clamps corrupt entries cleanly", TestLeaderboardSerializationRoundTrip);
+            Run("Red trail-chase escape completes cut and awards Narrow Escape bonus", TestTrailChaseEscapeCompletesCut);
+            Run("Direct body hit hits immediately; Clot Shield blocks trail chase; cancel disabled while chased", TestTrailChaseDirectBodyHitClotAndNoCancel);
+            Run("TouchSteerFilter suppresses tiny jitters and diagonal wobble while allowing deliberate turns", TestTouchSteerFilterDesensitized);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -276,13 +279,21 @@ namespace ImmuneVector.Tests
 
             Assert(sim.Player.IsCutting && sim.Player.TrailCells.Count > 2, "Player should have active trail");
 
-            // Drop a T4 Phage Hunter directly onto the active trail
+            // Drop a T4 Phage Hunter directly onto the middle of the active trail -> ignites Red Trail-Chase!
             var mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
             var hunter = sim.SpawnVirus(VirusKind.PhageHunter, new Vec2(mid.X + 0.5f, mid.Y + 0.5f));
             hunter.Velocity = new Vec2(0f, 0f);
             sim.Update(0.02f, new InputSnapshot());
 
-            Assert(sim.IsInHitFreeze, "Trail hit must trigger HitFreeze Kill-Spotlight");
+            Assert(!sim.IsInHitFreeze, "Touching the cut trail away from player must start Red Trail-Chase instead of instant HitFreeze");
+            Assert(sim.TrailChase.Active && sim.TrailChase.KillerName == "T4 PHAGE HUNTER",
+                $"Trail touch must start Red Trail-Chase naming T4 PHAGE HUNTER, got active={sim.TrailChase.Active}, killer={sim.TrailChase.KillerName}");
+
+            // Stand still so the Red Trail-Chase catches the player and enters HitFreeze Kill-Spotlight
+            for (int i = 0; i < 40 && !sim.IsInHitFreeze; i++)
+                sim.Update(0.025f, new InputSnapshot());
+
+            Assert(sim.IsInHitFreeze, "Red Trail-Chase catching player must trigger HitFreeze Kill-Spotlight");
             Assert(sim.ActiveKillSpotlight != null && sim.ActiveKillSpotlight.KillerName == "T4 PHAGE HUNTER",
                 $"Expected killer T4 PHAGE HUNTER, got {sim.ActiveKillSpotlight?.KillerName}");
             Assert(sim.ActiveKillSpotlight!.FrozenTrailSnapshot.Count > 2, "Frozen trail snapshot must remain visible during spotlight");
@@ -291,7 +302,7 @@ namespace ImmuneVector.Tests
             for (int i = 0; i < 15; i++)
                 sim.Update(0.04f, new InputSnapshot());
 
-            Assert(!sim.IsInHitFreeze, "HitFreeze must conclude after duration");
+            Assert(!sim.IsInHitFreeze && !sim.TrailChase.Active, "HitFreeze & TrailChase must conclude after duration");
             Assert(!sim.Player.IsCutting && sim.Lives == 4, "Player must respawn safely on perimeter with 4 lives left (from 5)");
         }
 
@@ -1150,6 +1161,134 @@ namespace ImmuneVector.Tests
                 "Corrupt/oversized leaderboard values must be safely clamped and sanitized");
             Assert(lb.AllTime[1].Name == "SECOND" && lb.AllTime[1].Score == 12345,
                 "Valid leaderboard entries must round-trip intact");
+        }
+
+        private static void TestTrailChaseEscapeCompletesCut()
+        {
+            var cfg = new GameConfig { GridWidth = 36, GridHeight = 36 };
+            var sim = new GameSimulation(cfg, seed: 808);
+            sim.StartNewRun();
+            sim.Boss.Position = new Vec2(28f, 10f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+
+            // Wait out spawn invulnerability, move near top-left edge, cut right, and touch trail origin!
+            for (int i = 0; i < 50 && sim.Player.InvulnerableTimer > 0f; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            for (int i = 0; i < 30 && sim.Player.GridPos.X > 6; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left });
+            // Cut upward 24 cells (leaving ~11 cells to top edge at y=0)
+            for (int i = 0; i < 30 && sim.Player.GridPos.Y > 11; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            Assert(sim.Player.IsCutting && sim.Player.TrailCells.Count >= 16, "Expected a long active cut trail");
+
+            // Enemy touches near the bottom of the trail (far behind the player) -> starts Red Trail-Chase!
+            var touchCell = sim.Player.TrailCells[3];
+            var mite = sim.SpawnVirus(VirusKind.SporeMite, new Vec2(touchCell.X + 0.5f, touchCell.Y + 0.5f));
+            mite.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.02f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+
+            Assert(sim.TrailChase.Active && !sim.IsInHitFreeze, "Enemy touching trail behind player must start Red Trail-Chase without instant hit");
+
+            // Sprint upward with Overdrive to the safe top edge BEFORE the red chase catches up!
+            bool sawNarrowEscape = false;
+            for (int i = 0; i < 40 && sim.Player.IsCutting; i++)
+            {
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+                foreach (var ev in sim.FrameEvents)
+                    if (ev.Kind == "narrow_escape") sawNarrowEscape = true;
+            }
+
+            Assert(!sim.Player.IsCutting && sim.Board.ClearedPercent > 0f, "Player reaching safety before red chase must complete the cut");
+            Assert(sim.Lives == 5, $"Escaping Red Trail-Chase must keep 5 lives, got {sim.Lives}");
+            Assert(!sim.TrailChase.Active, "Red Trail-Chase must extinguish when cut completes");
+            Assert(sawNarrowEscape, "Escaping Red Trail-Chase must emit narrow_escape bonus event");
+        }
+
+        private static void TestTrailChaseDirectBodyHitClotAndNoCancel()
+        {
+            var cfg = new GameConfig { GridWidth = 32, GridHeight = 32, HitFreezeDurationSec = 0.25f };
+            var sim = new GameSimulation(cfg, seed: 909);
+            sim.StartNewRun();
+            sim.Boss.Position = new Vec2(26f, 6f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+
+            for (int i = 0; i < 50 && sim.Player.InvulnerableTimer > 0f; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            for (int i = 0; i < 16; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            Assert(sim.Player.IsCutting && sim.Player.TrailCells.Count >= 6, "Expected active trail for Clot Shield test");
+
+            var mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            var hunter = sim.SpawnVirus(VirusKind.PhageHunter, new Vec2(mid.X + 0.5f, mid.Y + 0.5f));
+            hunter.Velocity = new Vec2(0f, 0f);
+
+            // 1) 1-charge ClotAegis absorbs trail touch once without starting Red Trail-Chase or HitFreeze
+            sim.Player.GrantClotAegis();
+            Assert(sim.Player.HasClotAegis && sim.Player.IsFilamentShielded, "ClotAegis must be active");
+            sim.Update(0.02f, new InputSnapshot());
+            Assert(!sim.TrailChase.Active && !sim.IsInHitFreeze && !sim.Player.HasClotAegis,
+                "ClotAegis must absorb trail touch once and extinguish without starting Red Trail-Chase");
+
+            // 2) Wait out brief ClotAegis invulnerability on perimeter (fresh cut so ViralFuse never stalls)
+            sim.Player.CancelCutToSafety(sim.Board);
+            sim.Viruses.Clear();
+            for (int i = 0; i < 35 && sim.Player.InvulnerableTimer > 0f; i++)
+                sim.Update(0.03f, new InputSnapshot());
+            for (int i = 0; i < 16; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+
+            // 3) Unshielded trail touch starts Red Chase, and CancelCutPressed MUST be blocked
+            mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            hunter = sim.SpawnVirus(VirusKind.PhageHunter, new Vec2(mid.X + 0.5f, mid.Y + 0.5f));
+            hunter.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.02f, new InputSnapshot());
+            Assert(sim.TrailChase.Active, "Unshielded trail touch must ignite Red Trail-Chase");
+            sim.Update(0.02f, new InputSnapshot { CancelCutPressed = true });
+            Assert(sim.Player.IsCutting && sim.TrailChase.Active,
+                "CancelCutPressed must be blocked while Red Trail-Chase is active");
+
+            // 4) Direct hit on Player.VisualPos triggers immediate HitFreeze (no waiting for chase)
+            hunter.Position = sim.Player.VisualPos;
+            sim.Update(0.02f, new InputSnapshot());
+            Assert(sim.IsInHitFreeze && !sim.TrailChase.Active,
+                "Direct contact with player body must trigger immediate HitFreeze and clear TrailChase");
+        }
+
+        private static void TestTouchSteerFilterDesensitized()
+        {
+            var filter = new TouchSteerFilter();
+            filter.BeginTouch(new Vec2(200f, 200f), viewportMinDim: 720f);
+
+            // Tiny accidental jitters (10px, 20px) must NOT activate steering
+            Assert(!filter.UpdateDrag(new Vec2(210f, 200f), out _), "10px jitter must stay inside initial deadzone");
+            Assert(!filter.UpdateDrag(new Vec2(220f, 204f), out _), "20px jitter must stay inside initial deadzone");
+            Assert(filter.CurrentDir == CardinalDir.None, "Direction must remain None inside deadzone");
+
+            // Ambiguous ~45-degree micro-wobble right at threshold must NOT trigger twitchy axis guess
+            Assert(!filter.UpdateDrag(new Vec2(221f, 221f), out _), "Ambiguous 45-degree wobble must be ignored");
+
+            // Deliberate rightward swipe past deadzone (34px) activates cleanly
+            Assert(filter.UpdateDrag(new Vec2(234f, 200f), out CardinalDir firstDir) && firstDir == CardinalDir.Right,
+                $"Deliberate 34px right swipe must turn Right, got {firstDir}");
+
+            // Continue straight + minor 15px vertical drift must NOT trigger unwanted turn
+            Assert(!filter.UpdateDrag(new Vec2(280f, 215f), out _), "Minor 15px lateral drift must not trigger a turn");
+            Assert(filter.CurrentDir == CardinalDir.Right, "Direction must stay Right during minor drift");
+
+            // Rapid 90-degree jump inside cooldown (0.04s < 0.095s) must be debounced
+            filter.Tick(0.04f);
+            Assert(!filter.UpdateDrag(new Vec2(280f, 260f), out _), "Turn inside cooldown window must be debounced");
+
+            // After cooldown clears (another 0.08s = 0.12s total), deliberate turn downward fires cleanly
+            filter.Tick(0.08f);
+            Assert(filter.UpdateDrag(new Vec2(280f, 260f), out CardinalDir turnDir) && turnDir == CardinalDir.Down,
+                $"Deliberate downward swipe after cooldown must turn Down, got {turnDir}");
         }
     }
 }

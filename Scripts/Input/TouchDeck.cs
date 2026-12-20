@@ -15,17 +15,14 @@ namespace ImmuneVector.InputSystem
     public partial class TouchDeck : Control
     {
         public bool ShowActionPills { get; set; }
-        public CardinalDir CurrentDir { get; private set; } = CardinalDir.None;
+        public CardinalDir CurrentDir => _steer.CurrentDir;
         public bool OverdriveHeld { get; private set; }
 
         private int _moveTouchId = -1;
         private int _boostTouchId = -1;
         private int _abilityTouchId = -1;
-        private Vector2 _touchStartPos;
-        private Vector2 _dragAnchorPos;
+        private readonly TouchSteerFilter _steer = new TouchSteerFilter();
         private Vector2 _fingerPos;
-        private bool _hasDragged;
-        private bool _isDraggingNow;
         private bool _abilityJustPressed;
         private bool _cancelCutRequested;
         private float _abilityCooldownRatio;
@@ -43,8 +40,6 @@ namespace ImmuneVector.InputSystem
         private float _abilityRadius = 30f;
         private Font _labelFont = ThemeDB.FallbackFont;
 
-        private const float DragActivatePx = 12f;
-        private const float DragFollowTrailPx = 10f;
         private const float FrameTapMarginPx = 46f;
 
         public event Action<CardinalDir>? OnTouchTurn;
@@ -88,15 +83,18 @@ namespace ImmuneVector.InputSystem
             return v;
         }
 
+        public override void _Process(double delta)
+        {
+            _steer.Tick((float)delta);
+        }
+
         public void ResetTouches()
         {
             _moveTouchId = -1;
             _boostTouchId = -1;
             _abilityTouchId = -1;
-            CurrentDir = CardinalDir.None;
+            _steer.Reset();
             OverdriveHeld = false;
-            _hasDragged = false;
-            _isDraggingNow = false;
             _abilityJustPressed = false;
             _cancelCutRequested = false;
             QueueRedraw();
@@ -173,12 +171,9 @@ namespace ImmuneVector.InputSystem
                 if (_moveTouchId == -1)
                 {
                     _moveTouchId = id;
-                    _touchStartPos = pos;
-                    _dragAnchorPos = pos;
                     _fingerPos = pos;
-                    _hasDragged = false;
-                    _isDraggingNow = false;
-                    CurrentDir = CardinalDir.None;
+                    float minDim = MathF.Min(Size.X, Size.Y);
+                    _steer.BeginTouch(new Vec2(pos.X, pos.Y), minDim > 1f ? minDim : 720f);
 
                     // Immediate frame-tap response: pressing directly on the frame starts driving there right away!
                     if (TryPickFrameTarget(pos, out GridPoint target))
@@ -199,15 +194,13 @@ namespace ImmuneVector.InputSystem
             {
                 if (id == _moveTouchId)
                 {
-                    if (!_hasDragged && TryPickFrameTarget(pos, out GridPoint target))
+                    if (!_steer.HasDragged && TryPickFrameTarget(pos, out GridPoint target))
                     {
                         OnFrameTapped?.Invoke(target);
                     }
                     _cancelCutRequested = true;
                     _moveTouchId = -1;
-                    CurrentDir = CardinalDir.None;
-                    _hasDragged = false;
-                    _isDraggingNow = false;
+                    _steer.EndTouch();
                     QueueRedraw();
                 }
                 else if (id == _boostTouchId)
@@ -229,27 +222,11 @@ namespace ImmuneVector.InputSystem
             if (id != _moveTouchId) return;
             _fingerPos = pos;
 
-            Vector2 delta = pos - _dragAnchorPos;
-            float dist = delta.Length();
-            if (dist >= DragActivatePx)
+            if (_steer.UpdateDrag(new Vec2(pos.X, pos.Y), out CardinalDir turnedTo))
             {
-                _hasDragged = true;
-                _isDraggingNow = true;
-
-                CardinalDir next = MathF.Abs(delta.X) >= MathF.Abs(delta.Y)
-                    ? (delta.X >= 0f ? CardinalDir.Right : CardinalDir.Left)
-                    : (delta.Y >= 0f ? CardinalDir.Down : CardinalDir.Up);
-
-                if (next != CurrentDir)
-                {
-                    CurrentDir = next;
-                    OnTouchTurn?.Invoke(next);
-                }
-
-                // Pull anchor smoothly behind finger so instant 90° turns need only a tiny ~12px motion!
-                _dragAnchorPos = pos - delta.Normalized() * DragFollowTrailPx;
-                QueueRedraw();
+                OnTouchTurn?.Invoke(turnedTo);
             }
+            QueueRedraw();
         }
 
         private bool TryPickFrameTarget(Vector2 screenPos, out GridPoint target)
@@ -290,14 +267,25 @@ namespace ImmuneVector.InputSystem
         {
             UpdatePillGeometry();
 
-            // Subtle bioluminescent fingertip indicator while actively finger-dragging
-            if (_isDraggingNow && CurrentDir != CardinalDir.None)
+            // Subtle bioluminescent fingertip deadzone ring & steering arrow while touching
+            if (_moveTouchId != -1)
+            {
+                Vector2 anchor = new Vector2(_steer.AnchorPos.X, _steer.AnchorPos.Y);
+                float dzRadius = _steer.CurrentDir == CardinalDir.None ? _steer.InitialDeadzonePx : _steer.TurnThresholdPx;
+                Color ringGlow = OverdriveHeld
+                    ? new Color(1.0f, 0.86f, 0.30f, 0.36f)
+                    : new Color(0.36f, 0.96f, 1.0f, 0.24f);
+                DrawArc(anchor, dzRadius, 0f, Mathf.Tau, 32, ringGlow, 1.8f, true);
+                if (anchor.DistanceSquaredTo(_fingerPos) > 4f)
+                    DrawLine(anchor, _fingerPos, new Color(ringGlow.R, ringGlow.G, ringGlow.B, 0.42f), 1.8f, true);
+            }
+            if (_steer.IsDragging && _steer.CurrentDir != CardinalDir.None)
             {
                 Color glow = OverdriveHeld
-                    ? new Color(1.0f, 0.86f, 0.30f, 0.55f)
-                    : new Color(0.36f, 0.96f, 1.0f, 0.45f);
+                    ? new Color(1.0f, 0.86f, 0.30f, 0.58f)
+                    : new Color(0.36f, 0.96f, 1.0f, 0.48f);
                 DrawArc(_fingerPos, 24f, 0f, Mathf.Tau, 28, glow, 2.2f, true);
-                Vector2 dirVec = CurrentDir switch
+                Vector2 dirVec = _steer.CurrentDir switch
                 {
                     CardinalDir.Up => new Vector2(0, -1),
                     CardinalDir.Down => new Vector2(0, 1),

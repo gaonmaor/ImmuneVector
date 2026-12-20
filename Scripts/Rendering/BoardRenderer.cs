@@ -545,6 +545,33 @@ namespace ImmuneVector.Rendering
                 case "gimmick_shift":
                     AddCallout(gp, ev.Label, new Color(0.42f, 0.98f, 1.0f));
                     break;
+
+                case "trail_chase_start":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 6.5f);
+                    _screenFlashAlpha = MathF.Max(_screenFlashAlpha, 0.16f);
+                    _screenFlashColor = new Color(1.0f, 0.12f, 0.22f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.48f,
+                        MaxRadiusCells = 20f,
+                        Color = new Color(1.0f, 0.14f, 0.24f, 0.95f)
+                    });
+                    SpawnBurst(gp, 20, new Color(1.0f, 0.20f, 0.28f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.34f, 0.40f));
+                    break;
+
+                case "narrow_escape":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 6.0f);
+                    _screenFlashAlpha = MathF.Max(_screenFlashAlpha, 0.16f);
+                    _screenFlashColor = new Color(1.0f, 0.88f, 0.34f);
+                    SpawnBurst(gp, 26, new Color(1.0f, 0.88f, 0.36f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.95f, 0.45f));
+                    break;
+
+                case "chase_no_cancel":
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.38f, 0.42f));
+                    break;
             }
         }
 
@@ -912,16 +939,20 @@ namespace ImmuneVector.Rendering
             DrawTextureRect(BioVisualCraft.VignetteTex, frameRect, false, new Color(1f, 1f, 1f, 0.52f));
 
             // Beveled metallic dark-field microscope slide rail + glowing corner optical mounts!
+            bool chasePulseOn = _sim.TrailChase.Active && !_sim.IsInHitFreeze;
+            float chaseBlink = chasePulseOn ? (0.55f + 0.45f * MathF.Sin(_timeSec * 24f)) : 0f;
             Color bezelCol = _sim.IsInHitFreeze
                 ? new Color(1.0f, 0.20f, 0.34f, 0.96f)
-                : _sim.IsFeverActive
-                    ? Color.FromHsv((_timeSec * 0.65f) % 1f, 0.72f, 1.0f)
-                    : _sim.IsBossEnraged
-                        ? new Color(1.0f, 0.34f, 0.46f, 0.88f)
-                        : new Color(0.38f, 0.94f, 1.0f, 0.85f);
+                : chasePulseOn
+                    ? new Color(1.0f, 0.14f + 0.18f * chaseBlink, 0.22f, 0.92f + 0.08f * chaseBlink)
+                    : _sim.IsFeverActive
+                        ? Color.FromHsv((_timeSec * 0.65f) % 1f, 0.72f, 1.0f)
+                        : _sim.IsBossEnraged
+                            ? new Color(1.0f, 0.34f, 0.46f, 0.88f)
+                            : new Color(0.38f, 0.94f, 1.0f, 0.85f);
             DrawRect(frameRect.Grow(8f), new Color(0.03f, 0.08f, 0.14f, 0.78f), false, 6.0f);
-            DrawRect(frameRect.Grow(5f), new Color(bezelCol.R, bezelCol.G, bezelCol.B, _sim.IsFeverActive ? 0.48f : 0.28f), false, _sim.IsFeverActive ? 5.0f : 3.4f);
-            DrawRect(frameRect.Grow(1.2f), bezelCol, false, _sim.IsFeverActive ? 2.6f : 1.8f);
+            DrawRect(frameRect.Grow(5f), new Color(bezelCol.R, bezelCol.G, bezelCol.B, (_sim.IsFeverActive || chasePulseOn) ? 0.56f : 0.28f), false, (_sim.IsFeverActive || chasePulseOn) ? 5.6f : 3.4f);
+            DrawRect(frameRect.Grow(1.2f), bezelCol, false, (_sim.IsFeverActive || chasePulseOn) ? 3.0f : 1.8f);
 
             // Corner optical slide brackets & micrometer ticks
             float cLen = MathF.Max(16f, unit * 3.2f);
@@ -1023,11 +1054,37 @@ namespace ImmuneVector.Rendering
                 DrawCircle(pts[0], MathF.Max(2f, unit * 0.45f), Colors.White);
 
                 // Pre-fuse stall warning before the Viral Fuse ignites!
-                if (_sim.Player.IsCutting && !_sim.Fuse.Active && _sim.Player.IdleWhileCuttingSec >= 0.45f)
+                if (_sim.Player.IsCutting && !_sim.Fuse.Active && !_sim.TrailChase.Active && _sim.Player.IdleWhileCuttingSec >= 0.45f)
                 {
                     float warnPulse = 1f + 0.35f * MathF.Sin(_timeSec * 24f);
                     DrawArc(pts[0], unit * 2.4f * warnPulse, 0f, Mathf.Tau, 24, new Color(1.0f, 0.35f, 0.45f, 0.95f), 2.5f, true);
                     DrawCenteredText(pts[0] + new Vector2(0f, -unit * 3.4f), "KEEP MOVING!", Math.Max(11, (int)(unit * 1.55f)), new Color(1.0f, 0.42f, 0.52f));
+                }
+
+                // Blazing Red Trail-Chase Line racing along the player's cut!
+                if (_sim.TrailChase.Active)
+                {
+                    int startIdx = Math.Clamp(_sim.TrailChase.StartIndex, 0, trail.Count - 1);
+                    int headIdx = Math.Clamp((int)_sim.TrailChase.HeadIndexFloat, startIdx, trail.Count - 1);
+                    Vector2 headScreen = ToScreen(_sim.TrailChase.Position);
+                    Vector2 originScreen = ToScreen(_sim.TrailChase.OriginPos);
+
+                    int segCount = headIdx - startIdx + 2;
+                    var chasePts = new Vector2[segCount];
+                    for (int i = 0; i <= headIdx - startIdx; i++)
+                        chasePts[i] = ToScreen(new Vec2(trail[startIdx + i].X + 0.5f, trail[startIdx + i].Y + 0.5f));
+                    chasePts[segCount - 1] = headScreen;
+
+                    float cPulse = 1f + 0.36f * MathF.Sin(_timeSec * 34f);
+                    DrawPolyline(chasePts, new Color(1.0f, 0.08f, 0.18f, 0.40f), MathF.Max(12.0f, unit * 3.2f), true);
+                    DrawPolyline(chasePts, new Color(1.0f, 0.16f, 0.24f, 0.96f), MathF.Max(6.0f, unit * 1.65f), true);
+                    DrawPolyline(chasePts, new Color(1.0f, 0.90f, 0.90f, 0.98f), MathF.Max(2.2f, unit * 0.55f), true);
+
+                    DrawArc(originScreen, unit * 2.1f * cPulse, 0f, Mathf.Tau, 24, new Color(1.0f, 0.22f, 0.30f, 0.85f), 2.2f, true);
+                    BioVisualCraft.DrawSoftGlow(this, headScreen, MathF.Max(14f, unit * 4.2f * cPulse), new Color(1.0f, 0.12f, 0.22f, 0.68f));
+                    DrawDiamond(headScreen, unit * 2.1f * cPulse, _timeSec * 16f, new Color(1.0f, 0.24f, 0.28f));
+                    DrawCircle(headScreen, unit * 1.15f * cPulse, Colors.White);
+                    DrawCenteredText(headScreen + new Vector2(0f, -unit * 3.3f), "RUN!", Math.Max(12, (int)(unit * 1.6f)), new Color(1.0f, 0.38f, 0.42f));
                 }
             }
 

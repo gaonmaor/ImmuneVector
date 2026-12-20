@@ -208,6 +208,8 @@ namespace ImmuneVector.Audio
             RegisterClip("shield_deflect", SynthTonePcm(0.14f, 720f, 340f, 0.32f, wave: 1));
             RegisterClip("regrowth_warn", SynthPulsePcm(0.30f, 210f, 275f, 0.28f));
             RegisterClip("fuse_ignite", SynthTonePcm(0.18f, 960f, 1480f, 0.26f, wave: 2));
+            RegisterClip("trail_chase_start", SynthPulsePcm(0.24f, 760f, 1340f, 0.34f));
+            RegisterClip("narrow_escape", SynthArpPcm(0.32f, TrophyChimeFreqs, 0.38f));
             RegisterClip("player_hit", SynthHitPcm(0.36f));
             RegisterClip("stage_clear", SynthArpPcm(0.62f, StageClearArpFreqs, 0.38f));
             RegisterClip("mutation_pick", SynthArpPcm(0.30f, BioNodeArpFreqs, 0.34f));

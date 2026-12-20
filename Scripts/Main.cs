@@ -28,7 +28,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.9.0";
+        public const string GameVersion = "v0.10.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -791,6 +791,14 @@ namespace ImmuneVector
                         break;
                     case "fuse_ignite":
                         _audio.Play("fuse_ignite", -8f);
+                        break;
+                    case "trail_chase_start":
+                        _audio.Play("trail_chase_start", -4f);
+                        _input.TriggerHaptic(0.55f, 55);
+                        break;
+                    case "narrow_escape":
+                        _audio.Play("narrow_escape", -4f);
+                        _input.TriggerHaptic(0.50f, 50);
                         break;
                     case "player_hit":
                         _audio.Play("player_hit", -3f);

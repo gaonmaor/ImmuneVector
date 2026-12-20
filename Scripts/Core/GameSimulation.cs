@@ -24,6 +24,7 @@ namespace ImmuneVector.Core
         public bool TwinTetherBroken { get; private set; }
         public MythicCoreEntity? ActiveMythicCore { get; private set; }
         public ViralFuse Fuse { get; } = new ViralFuse();
+        public TrailChaseState TrailChase { get; } = new TrailChaseState();
         public RegrowthController Regrowth { get; } = new RegrowthController();
         public List<SimEvent> FrameEvents { get; } = new List<SimEvent>(32);
 
@@ -473,6 +474,7 @@ namespace ImmuneVector.Core
             HasTrailThreat = false;
             Fuse.Active = false;
             Fuse.TrailIndexFloat = 0f;
+            TrailChase.Reset();
 
             Projectiles.Clear();
             PlayerBolts.Clear();
@@ -885,16 +887,29 @@ namespace ImmuneVector.Core
 
             if (input.CancelCutPressed && Player.IsCutting)
             {
-                Player.CancelCutToSafety(Board);
-                Fuse.Active = false;
-                Fuse.TrailIndexFloat = 0f;
-                HasTrailThreat = false;
-                FrameEvents.Add(new SimEvent
+                if (TrailChase.Active)
                 {
-                    Kind = "cut_cancel",
-                    Position = Player.VisualPos,
-                    Label = "CUT UNDONE"
-                });
+                    FrameEvents.Add(new SimEvent
+                    {
+                        Kind = "chase_no_cancel",
+                        Position = Player.VisualPos,
+                        Label = "OUTRUN THE RED LINE!"
+                    });
+                }
+                else
+                {
+                    Player.CancelCutToSafety(Board);
+                    Fuse.Active = false;
+                    Fuse.TrailIndexFloat = 0f;
+                    TrailChase.Reset();
+                    HasTrailThreat = false;
+                    FrameEvents.Add(new SimEvent
+                    {
+                        Kind = "cut_cancel",
+                        Position = Player.VisualPos,
+                        Label = "CUT UNDONE"
+                    });
+                }
             }
 
             var chassis = RoguelikeCatalog.GetChassis(ActiveSetup.Chassis);
@@ -1055,6 +1070,9 @@ namespace ImmuneVector.Core
             UpdateOrganGimmick(dt, enemyDt);
 
             UpdateViralFuse(enemyDt);
+            if (IsInHitFreeze || Phase != SimPhase.Playing) return;
+
+            UpdateTrailChase(enemyDt);
             if (IsInHitFreeze || Phase != SimPhase.Playing) return;
 
             for (int b = 0; b < Bosses.Count; b++)
@@ -1493,6 +1511,7 @@ namespace ImmuneVector.Core
             var info = ActiveKillSpotlight;
             ActiveKillSpotlight = null;
             HasTrailThreat = false;
+            TrailChase.Reset();
 
             if (info != null && info.IsFatalGameOver)
             {
@@ -1559,6 +1578,8 @@ namespace ImmuneVector.Core
         {
             Fuse.Active = false;
             Fuse.TrailIndexFloat = 0f;
+            bool escapedRedChase = TrailChase.Active;
+            TrailChase.Reset();
             HasTrailThreat = false;
 
             _bossSeeds.Clear();
@@ -1908,6 +1929,20 @@ namespace ImmuneVector.Core
             Score += (int)(basePts * cautMult * comboMult * feverMult * heartbeatMult * osmoticMult * RewardMultiplier);
             Enzymes += Math.Max(1, (int)MathF.Round(cut.PercentClaimed * (cut.IsCauterized ? 1.0f : 0.4f) * EnzymeMultiplier * reaperEnzMult));
             LastCut = cut;
+
+            if (escapedRedChase)
+            {
+                int bonus = (int)(500 * RewardMultiplier);
+                Score += bonus;
+                FeverTimer = MathF.Max(FeverTimer, 2.5f);
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "narrow_escape",
+                    Position = Player.VisualPos,
+                    Value = 500,
+                    Label = "NARROW ESCAPE! +500"
+                });
+            }
 
             if (cut.PercentClaimed >= 40f)
             {
@@ -2372,6 +2407,120 @@ namespace ImmuneVector.Core
             Fuse.Position = new Vec2(a.X + (b.X - a.X) * frac + 0.5f, a.Y + (b.Y - a.Y) * frac + 0.5f);
         }
 
+        private void UpdateTrailChase(float dt)
+        {
+            if (!TrailChase.Active) return;
+
+            if (!Player.IsCutting || Player.TrailCells.Count == 0)
+            {
+                TrailChase.Reset();
+                return;
+            }
+
+            if (IsCryoFrozen) return;
+
+            TrailChase.HeadIndexFloat += TrailChase.SpeedCellsPerSec * dt;
+            int lastIdx = Player.TrailCells.Count - 1;
+            if (TrailChase.HeadIndexFloat >= lastIdx)
+            {
+                string killerName = TrailChase.KillerName;
+                string causeSummary = TrailChase.CauseSummary;
+                string counterTip = TrailChase.CounterTip;
+                Vec2 chasePos = TrailChase.Position;
+                TriggerPlayerDamage(
+                    killerName: killerName,
+                    causeSummary: causeSummary,
+                    counterTip: counterTip,
+                    impactPos: Player.VisualPos,
+                    killerPos: chasePos,
+                    wasTrailSever: true);
+                return;
+            }
+
+            int idx = Math.Clamp((int)TrailChase.HeadIndexFloat, 0, Math.Max(0, lastIdx - 1));
+            GridPoint a = Player.TrailCells[idx];
+            GridPoint b = Player.TrailCells[Math.Min(lastIdx, idx + 1)];
+            float frac = Math.Clamp(TrailChase.HeadIndexFloat - idx, 0f, 1f);
+            TrailChase.Position = new Vec2(a.X + (b.X - a.X) * frac + 0.5f, a.Y + (b.Y - a.Y) * frac + 0.5f);
+        }
+
+        private void IgniteTrailChase(int hitTrailIndex, Vec2 impactPos, string killerName, string causeSummary, string counterTip)
+        {
+            float chaseSpeed = Config.CutSpeedCellsPerSec * Math.Clamp(1.22f + (StageNumber - 1) * 0.035f, 1.22f, 1.52f);
+            if (!TrailChase.Active)
+            {
+                TrailChase.Active = true;
+                TrailChase.StartIndex = hitTrailIndex;
+                TrailChase.HeadIndexFloat = hitTrailIndex;
+                TrailChase.Position = impactPos;
+                TrailChase.OriginPos = impactPos;
+                TrailChase.SpeedCellsPerSec = chaseSpeed;
+                TrailChase.KillerName = killerName;
+                TrailChase.CauseSummary = causeSummary;
+                TrailChase.CounterTip = counterTip;
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "trail_chase_start",
+                    Position = impactPos,
+                    Label = "RED CHASE! REACH EDGE!"
+                });
+            }
+            else if (hitTrailIndex > TrailChase.HeadIndexFloat)
+            {
+                float prevHead = TrailChase.HeadIndexFloat;
+                TrailChase.HeadIndexFloat = hitTrailIndex;
+                TrailChase.Position = impactPos;
+                TrailChase.StartIndex = Math.Min(TrailChase.StartIndex, hitTrailIndex);
+                if (hitTrailIndex - prevHead >= 2f)
+                {
+                    TrailChase.KillerName = killerName;
+                    TrailChase.CauseSummary = causeSummary;
+                    TrailChase.CounterTip = counterTip;
+                    TrailChase.OriginPos = impactPos;
+                }
+            }
+        }
+
+        private void HandleTrailOrPlayerImpact(
+            bool hitPlayerBody,
+            int hitTrailIndex,
+            string killerName,
+            string causeSummary,
+            string counterTip,
+            Vec2 impactPos,
+            Vec2 killerPos)
+        {
+            if (hitPlayerBody)
+            {
+                TriggerPlayerDamage(
+                    killerName: killerName,
+                    causeSummary: causeSummary,
+                    counterTip: counterTip,
+                    impactPos: impactPos,
+                    killerPos: killerPos,
+                    wasTrailSever: true);
+                return;
+            }
+
+            if (Player.InvulnerableTimer > 0f) return;
+
+            if (Player.IsCutting && Player.TryConsumeFilamentShield())
+            {
+                TrailChase.Reset();
+                for (int b = 0; b < Bosses.Count; b++)
+                    Bosses[b].StunTimer = MathF.Max(Bosses[b].StunTimer, 1.0f);
+                FrameEvents.Add(new SimEvent
+                {
+                    Kind = "clot_save",
+                    Position = impactPos,
+                    Label = "CLOT SHIELD SAVED!"
+                });
+                return;
+            }
+
+            IgniteTrailChase(hitTrailIndex, impactPos, killerName, causeSummary, counterTip);
+        }
+
         private void UpdateBossEntity(BossEntity boss, float dt)
         {
             boss.PulsePhase += dt * (IsBossEnraged ? 5.6f : 4.0f);
@@ -2563,17 +2712,18 @@ namespace ImmuneVector.Core
             if (MathF.Sign(prevVel.X) != MathF.Sign(boss.Velocity.X) || MathF.Sign(prevVel.Y) != MathF.Sign(boss.Velocity.Y))
                 boss.SquishTimer = 0.24f;
 
-            // Forgiving hitbox (0.70x visual radius) + exact impact point reporting!
-            if (Player.IsCutting && TryHitTrailOrPlayer(boss.Position, boss.Radius * 0.70f, out Vec2 impactPos))
+            // Forgiving hitbox (0.70x visual radius) + body vs trail-chase reporting!
+            if (Player.IsCutting && TryHitTrailOrPlayer(boss.Position, boss.Radius * 0.70f, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
             {
                 string bName = RoguelikeCatalog.BossName(boss.Kind);
-                TriggerPlayerDamage(
+                HandleTrailOrPlayerImpact(
+                    hitPlayerBody: hitPlayerBody,
+                    hitTrailIndex: hitTrailIndex,
                     killerName: bName,
                     causeSummary: $"SEVERED: {bName}",
                     counterTip: "Watch the 3-stage coil & aim line!",
                     impactPos: impactPos,
-                    killerPos: boss.Position,
-                    wasTrailSever: true);
+                    killerPos: boss.Position);
             }
         }
 
@@ -2594,38 +2744,45 @@ namespace ImmuneVector.Core
                     Tripwires.RemoveAt(i);
                     continue;
                 }
-                if (Player.IsCutting && !IsPhaseDashing && TryHitSegmentWithTrail(tw.Start, tw.End, 1.15f, out Vec2 hitPt))
+                if (Player.IsCutting && !IsPhaseDashing && TryHitSegmentWithTrail(tw.Start, tw.End, 1.15f, out Vec2 hitPt, out bool hitPlayerBody, out int hitTrailIndex))
                 {
-                    TriggerPlayerDamage(
+                    HandleTrailOrPlayerImpact(
+                        hitPlayerBody: hitPlayerBody,
+                        hitTrailIndex: hitTrailIndex,
                         killerName: "NEURAL TRIPWIRE",
                         causeSummary: "SEVERED: TRIPWIRE",
                         counterTip: "Wait for crackling laser wire to fade!",
                         impactPos: hitPt,
-                        killerPos: (tw.Start + tw.End) * 0.5f,
-                        wasTrailSever: true);
+                        killerPos: (tw.Start + tw.End) * 0.5f);
                     return;
                 }
             }
         }
 
-        private bool TryHitSegmentWithTrail(Vec2 a, Vec2 b, float radius, out Vec2 hitPt)
+        private bool TryHitSegmentWithTrail(Vec2 a, Vec2 b, float radius, out Vec2 hitPt, out bool hitPlayerBody, out int hitTrailIndex)
         {
             float rSq = radius * radius;
             if (PointToSegmentDistSq(Player.VisualPos, a, b) <= rSq)
             {
                 hitPt = Player.VisualPos;
+                hitPlayerBody = true;
+                hitTrailIndex = -1;
                 return true;
             }
-            for (int i = 0; i < Player.TrailCells.Count; i++)
+            for (int i = Player.TrailCells.Count - 1; i >= 0; i--)
             {
                 Vec2 p = new Vec2(Player.TrailCells[i].X + 0.5f, Player.TrailCells[i].Y + 0.5f);
                 if (PointToSegmentDistSq(p, a, b) <= rSq)
                 {
                     hitPt = p;
+                    hitPlayerBody = false;
+                    hitTrailIndex = i;
                     return true;
                 }
             }
             hitPt = default;
+            hitPlayerBody = false;
+            hitTrailIndex = -1;
             return false;
         }
 
@@ -2768,15 +2925,16 @@ namespace ImmuneVector.Core
                                 v.ShockRingRadius = 8.2f;
                                 v.ShockRingTimer = 0.45f;
                                 v.ActionTimer = 5.2f;
-                                if (Player.IsCutting && !IsPhaseDashing && TryHitTrailOrPlayer(v.Position, v.ShockRingRadius, out Vec2 ringHit))
+                                if (Player.IsCutting && !IsPhaseDashing && TryHitTrailOrPlayer(v.Position, v.ShockRingRadius, out Vec2 ringHit, out bool ringHitBody, out int ringTrailIdx))
                                 {
-                                    TriggerPlayerDamage(
+                                    HandleTrailOrPlayerImpact(
+                                        hitPlayerBody: ringHitBody,
+                                        hitTrailIndex: ringTrailIdx,
                                         killerName: "CARAPACE COCCUS",
                                         causeSummary: "SEVERED: SHOCK-RING",
                                         counterTip: "Back away or Clot during golden ring charge!",
                                         impactPos: ringHit,
-                                        killerPos: v.Position,
-                                        wasTrailSever: true);
+                                        killerPos: v.Position);
                                     return;
                                 }
                             }
@@ -2861,16 +3019,17 @@ namespace ImmuneVector.Core
                     }
                 }
 
-                if (Player.IsCutting && TryHitTrailOrPlayer(v.Position, v.Radius * 0.68f, out Vec2 impactPos))
+                if (Player.IsCutting && TryHitTrailOrPlayer(v.Position, v.Radius * 0.68f, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
                 {
                     string displayName = GetVirusDisplayName(v.Kind);
-                    TriggerPlayerDamage(
+                    HandleTrailOrPlayerImpact(
+                        hitPlayerBody: hitPlayerBody,
+                        hitTrailIndex: hitTrailIndex,
                         killerName: displayName,
                         causeSummary: $"SEVERED: {displayName}",
                         counterTip: "Protect your active cut trail!",
                         impactPos: impactPos,
-                        killerPos: v.Position,
-                        wasTrailSever: true);
+                        killerPos: v.Position);
                     return;
                 }
             }
@@ -2952,7 +3111,7 @@ namespace ImmuneVector.Core
                     continue;
                 }
 
-                if (Player.IsCutting && TryHitTrailOrPlayer(p.Position, p.Radius + 0.45f, out Vec2 impactPos))
+                if (Player.IsCutting && TryHitTrailOrPlayer(p.Position, p.Radius + 0.45f, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
                 {
                     Vec2 projPos = p.Position;
                     bool fromBoss = p.FromBoss;
@@ -2965,13 +3124,14 @@ namespace ImmuneVector.Core
                         FrameEvents.Add(new SimEvent { Kind = "shield_deflect", Position = impactPos, Label = "WEB BLOCKED!" });
                         continue;
                     }
-                    TriggerPlayerDamage(
+                    HandleTrailOrPlayerImpact(
+                        hitPlayerBody: hitPlayerBody,
+                        hitTrailIndex: hitTrailIndex,
                         killerName: fromBoss ? "BOSS SPORE" : "CORONA SPIT",
                         causeSummary: fromBoss ? "HIT: BOSS SPORE" : "HIT: CORONA SPIT",
                         counterTip: ">=15% cuts shatter nearby bolts!",
                         impactPos: impactPos,
-                        killerPos: projPos,
-                        wasTrailSever: true);
+                        killerPos: projPos);
                     return;
                 }
 
@@ -3158,7 +3318,7 @@ namespace ImmuneVector.Core
             return false;
         }
 
-        private bool TryHitTrailOrPlayer(Vec2 center, float hitRadius, out Vec2 impactPos)
+        private bool TryHitTrailOrPlayer(Vec2 center, float hitRadius, out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex)
         {
             float rSq = hitRadius * hitRadius;
             float pdx = center.X - Player.VisualPos.X;
@@ -3166,11 +3326,13 @@ namespace ImmuneVector.Core
             if (pdx * pdx + pdy * pdy <= rSq)
             {
                 impactPos = Player.VisualPos;
+                hitPlayerBody = true;
+                hitTrailIndex = -1;
                 return true;
             }
 
             var trail = Player.TrailCells;
-            for (int i = 0; i < trail.Count; i++)
+            for (int i = trail.Count - 1; i >= 0; i--)
             {
                 Vec2 tp = new Vec2(trail[i].X + 0.5f, trail[i].Y + 0.5f);
                 float dx = center.X - tp.X;
@@ -3178,11 +3340,15 @@ namespace ImmuneVector.Core
                 if (dx * dx + dy * dy <= rSq)
                 {
                     impactPos = tp;
+                    hitPlayerBody = false;
+                    hitTrailIndex = i;
                     return true;
                 }
             }
 
             impactPos = default;
+            hitPlayerBody = false;
+            hitTrailIndex = -1;
             return false;
         }
 
@@ -3198,6 +3364,7 @@ namespace ImmuneVector.Core
 
             if (Player.IsCutting && Player.TryConsumeFilamentShield())
             {
+                TrailChase.Reset();
                 for (int b = 0; b < Bosses.Count; b++)
                     Bosses[b].StunTimer = MathF.Max(Bosses[b].StunTimer, 1.0f);
                 FrameEvents.Add(new SimEvent
@@ -3213,6 +3380,7 @@ namespace ImmuneVector.Core
             if (wasTrailSever && !PhoenixUsed && HasMythic(MythicCoreId.PhoenixMembrane))
             {
                 PhoenixUsed = true;
+                TrailChase.Reset();
                 for (int b = 0; b < Bosses.Count; b++)
                     Bosses[b].StunTimer = MathF.Max(Bosses[b].StunTimer, 3.0f);
                 Projectiles.Clear();
@@ -3232,6 +3400,7 @@ namespace ImmuneVector.Core
             ComboChain = 0;
             ComboTimer = 0f;
             Fuse.Active = false;
+            TrailChase.Reset();
 
             var kill = new KillInfo
             {
