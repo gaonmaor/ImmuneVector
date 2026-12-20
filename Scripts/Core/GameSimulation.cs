@@ -44,13 +44,31 @@ namespace ImmuneVector.Core
         public List<DraftOption> PendingDraftOptions { get; } = new List<DraftOption>(3);
 
         public const int MaxLives = 5;
-        public const float PlayerBodyRadius = 1.10f;
-        public const float TrailHalfWidth = 0.45f;
-        public const float WallPhageCollisionRadius = 1.85f;
+        public const float PlayerBodyRadius = 1.20f;
+        public const float TrailHalfWidth = 0.55f;
+        public const float WallPhageCollisionRadius = 2.25f;
         public int RunMaxLives { get; private set; } = MaxLives;
 
-        public static float GetBossCollisionRadius(BossEntity boss) => boss.Radius * 1.18f;
-        public static float GetVirusCollisionRadius(VirusEntity v) => v.Radius * 1.12f;
+        public static float GetBossCollisionRadius(BossEntity boss) => boss.Kind switch
+        {
+            OrganBossKind.CardiacApex => boss.Radius * 1.44f,
+            OrganBossKind.MyelinWeaver => boss.Radius * 1.46f,
+            OrganBossKind.HepaticHydra => boss.Radius * 1.38f,
+            OrganBossKind.PrionCrystal => boss.Radius * 1.34f,
+            OrganBossKind.AlveolarSpore => boss.Radius * 1.26f,
+            _ => boss.Radius * 1.20f
+        };
+
+        public static float GetVirusCollisionRadius(VirusEntity v) => v.Kind switch
+        {
+            VirusKind.PhageHunter => v.Radius * 1.22f,
+            VirusKind.MitosisBlob => v.Radius * 1.22f,
+            VirusKind.Spitter => v.Radius * 1.18f,
+            VirusKind.BroodCarrier => v.Radius * 1.15f,
+            VirusKind.CarapaceCoccus => v.Radius * 1.14f,
+            _ => v.Radius * 1.12f
+        };
+
         public static float GetProjectileCollisionRadius(VirusProjectile p) => p.Radius * 1.35f;
         public SimPhase Phase { get; private set; } = SimPhase.Title;
         public int StageNumber { get; private set; } = 1;
@@ -935,6 +953,7 @@ namespace ImmuneVector.Core
             float clotBonus = HasMutation(MutationId.OverclockClot) ? 0.42f : 0f;
             float clotCdMult = MathF.Max(0.45f, (1.0f - ActiveSetup.UpgradeClotLv * 0.08f) * (HasMutation(MutationId.OverclockClot) ? 0.65f : 1.0f));
 
+            int prevTrailCount = Player.TrailCells.Count;
             Player.Step(dt, input, Board, Config, out bool cutCompleted, out bool turnedCorner, out bool abilityActivated,
                 IsFeverActive, speedMult, shieldDrainMult, clotBonus, clotCdMult);
 
@@ -1017,6 +1036,11 @@ namespace ImmuneVector.Core
 
             if (cutCompleted)
             {
+                if (CheckCutCompletionBodyTunneling(prevTrailCount))
+                {
+                    if (IsInHitFreeze || Phase != SimPhase.Playing || !Player.IsCutting || Player.TrailCells.Count == 0)
+                        return;
+                }
                 HandleCutCompleted();
                 if (Phase != SimPhase.Playing) return;
             }
@@ -1461,7 +1485,7 @@ namespace ImmuneVector.Core
                 var v = Viruses[i];
                 float d = MathF.Sqrt(Vec2.DistanceSquared(Player.VisualPos, v.Position));
                 float hitR = GetVirusCollisionRadius(v) + PlayerBodyRadius;
-                if (d > hitR + 0.15f && d <= hitR + 4.2f)
+                if (d > hitR + 0.12f && d <= hitR + 4.2f)
                 {
                     TriggerGraze(Player.VisualPos);
                     return;
@@ -2528,6 +2552,136 @@ namespace ImmuneVector.Core
             IgniteTrailChase(hitTrailIndex, impactPos, killerName, causeSummary, counterTip);
         }
 
+        private bool CheckCutCompletionBodyTunneling(int prevTrailCount)
+        {
+            // Fast multi-step cuts can step straight through an enemy's body into the safe wall on one frame.
+            // Check ONLY direct body overlap along the newly-traversed cells from THIS frame + final VisualPos.
+            var trail = Player.TrailCells;
+            int start = Math.Clamp(prevTrailCount, 0, trail.Count);
+
+            for (int b = 0; b < Bosses.Count; b++)
+            {
+                var boss = Bosses[b];
+                float hitR = GetBossCollisionRadius(boss) + PlayerBodyRadius;
+                float hitRSq = hitR * hitR;
+                if (PointOrNewTrailHits(boss.Position, hitRSq, start, out Vec2 hitPos))
+                {
+                    string bName = RoguelikeCatalog.BossName(boss.Kind);
+                    TriggerPlayerDamage(bName, $"SEVERED: {bName}", "Watch the 3-stage coil & aim line!", hitPos, boss.Position, wasTrailSever: true);
+                    return true;
+                }
+            }
+
+            for (int i = 0; i < Viruses.Count; i++)
+            {
+                var v = Viruses[i];
+                float hitR = GetVirusCollisionRadius(v) + PlayerBodyRadius;
+                if (PointOrNewTrailHits(v.Position, hitR * hitR, start, out Vec2 hitPos))
+                {
+                    string displayName = GetVirusDisplayName(v.Kind);
+                    TriggerPlayerDamage(displayName, $"SEVERED: {displayName}", "Protect your active cut trail!", hitPos, v.Position, wasTrailSever: true);
+                    return true;
+                }
+
+                if (v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 1)
+                {
+                    for (int s = 1; s < v.BodySegments.Count; s++)
+                    {
+                        float segR = v.Radius * MathF.Max(0.42f, 0.86f - s * 0.12f) + PlayerBodyRadius;
+                        if (PointOrNewTrailHits(v.BodySegments[s], segR * segR, start, out Vec2 segHit))
+                        {
+                            string displayName = GetVirusDisplayName(v.Kind);
+                            TriggerPlayerDamage(displayName, $"SEVERED: {displayName}", "Avoid the entire Necro Worm body!", segHit, v.BodySegments[s], wasTrailSever: true);
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private bool PointOrNewTrailHits(Vec2 enemyPos, float hitRSq, int newTrailStart, out Vec2 hitPos)
+        {
+            if (Vec2.DistanceSquared(enemyPos, Player.VisualPos) <= hitRSq)
+            {
+                hitPos = Player.VisualPos;
+                return true;
+            }
+            var trail = Player.TrailCells;
+            for (int i = newTrailStart; i < trail.Count; i++)
+            {
+                Vec2 tp = new Vec2(trail[i].X + 0.5f, trail[i].Y + 0.5f);
+                if (Vec2.DistanceSquared(enemyPos, tp) <= hitRSq)
+                {
+                    hitPos = tp;
+                    return true;
+                }
+            }
+            hitPos = default;
+            return false;
+        }
+
+        private bool CheckBossCollision(BossEntity boss)
+        {
+            if (Player.IsCutting && TryHitTrailOrPlayer(boss.Position, GetBossCollisionRadius(boss), out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
+            {
+                string bName = RoguelikeCatalog.BossName(boss.Kind);
+                HandleTrailOrPlayerImpact(
+                    hitPlayerBody: hitPlayerBody,
+                    hitTrailIndex: hitTrailIndex,
+                    killerName: bName,
+                    causeSummary: $"SEVERED: {bName}",
+                    counterTip: "Watch the 3-stage coil & aim line!",
+                    impactPos: impactPos,
+                    killerPos: boss.Position);
+                return IsInHitFreeze || Phase != SimPhase.Playing;
+            }
+            return false;
+        }
+
+        private bool CheckVirusCollision(VirusEntity v)
+        {
+            if (!Player.IsCutting) return false;
+
+            if (TryHitTrailOrPlayer(v.Position, GetVirusCollisionRadius(v), out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
+            {
+                string displayName = GetVirusDisplayName(v.Kind);
+                HandleTrailOrPlayerImpact(
+                    hitPlayerBody: hitPlayerBody,
+                    hitTrailIndex: hitTrailIndex,
+                    killerName: displayName,
+                    causeSummary: $"SEVERED: {displayName}",
+                    counterTip: "Protect your active cut trail!",
+                    impactPos: impactPos,
+                    killerPos: v.Position);
+                return true;
+            }
+
+            if (v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 1)
+            {
+                for (int s = 1; s < v.BodySegments.Count; s++)
+                {
+                    float segR = v.Radius * MathF.Max(0.42f, 0.86f - s * 0.12f);
+                    if (TryHitTrailOrPlayer(v.BodySegments[s], segR, out Vec2 segImpact, out bool segHitBody, out int segTrailIdx))
+                    {
+                        string displayName = GetVirusDisplayName(v.Kind);
+                        HandleTrailOrPlayerImpact(
+                            hitPlayerBody: segHitBody,
+                            hitTrailIndex: segTrailIdx,
+                            killerName: displayName,
+                            causeSummary: $"SEVERED: {displayName}",
+                            counterTip: "Avoid the entire Necro Worm body!",
+                            impactPos: segImpact,
+                            killerPos: v.BodySegments[s]);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private void UpdateBossEntity(BossEntity boss, float dt)
         {
             boss.PulsePhase += dt * (IsBossEnraged ? 5.6f : 4.0f);
@@ -2535,7 +2689,11 @@ namespace ImmuneVector.Core
                 boss.PhaseBlinkFlash = MathF.Max(0f, boss.PhaseBlinkFlash - dt * 2.2f);
             if (boss.ChilledTimer > 0f)
                 boss.ChilledTimer = MathF.Max(0f, boss.ChilledTimer - dt);
-            if (IsCryoFrozen) return;
+            if (IsCryoFrozen)
+            {
+                CheckBossCollision(boss);
+                return;
+            }
 
             float chillMult = boss.ChilledTimer > 0f ? 0.62f : 1.0f;
             float bdt = dt * chillMult;
@@ -2543,6 +2701,7 @@ namespace ImmuneVector.Core
             if (boss.StunTimer > 0f)
             {
                 boss.StunTimer = MathF.Max(0f, boss.StunTimer - dt);
+                CheckBossCollision(boss);
                 return;
             }
 
@@ -2685,6 +2844,7 @@ namespace ImmuneVector.Core
                     boss.Velocity = boss.LungeDir * (boss.BaseSpeed * (IsBossEnraged ? 2.1f : 1.85f));
                     FrameEvents.Add(new SimEvent { Kind = "boss_lunge", Position = boss.Position });
                 }
+                CheckBossCollision(boss);
                 return;
             }
 
@@ -2707,6 +2867,7 @@ namespace ImmuneVector.Core
                     Vec2 lungeTarget = ActiveDecoy != null ? ActiveDecoy.Position : Player.VisualPos;
                     boss.LungeDir = (lungeTarget - boss.Position).Normalized();
                     FrameEvents.Add(new SimEvent { Kind = "boss_telegraph", Position = boss.Position });
+                    CheckBossCollision(boss);
                     return;
                 }
             }
@@ -2715,40 +2876,34 @@ namespace ImmuneVector.Core
                 boss.SquishTimer = MathF.Max(0f, boss.SquishTimer - dt);
 
             Vec2 prevVel = boss.Velocity;
-            MoveAndBounceInInfected(ref boss.Position, ref boss.Velocity, boss.Radius * 1.05f, bdt);
+            MoveAndBounceInInfected(ref boss.Position, ref boss.Velocity, GetBossCollisionRadius(boss), bdt);
             if (MathF.Sign(prevVel.X) != MathF.Sign(boss.Velocity.X) || MathF.Sign(prevVel.Y) != MathF.Sign(boss.Velocity.Y))
                 boss.SquishTimer = 0.24f;
 
-            // Size-aware hitbox matching full painted boss body + body vs trail-chase reporting!
-            if (Player.IsCutting && TryHitTrailOrPlayer(boss.Position, GetBossCollisionRadius(boss), out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
-            {
-                string bName = RoguelikeCatalog.BossName(boss.Kind);
-                HandleTrailOrPlayerImpact(
-                    hitPlayerBody: hitPlayerBody,
-                    hitTrailIndex: hitTrailIndex,
-                    killerName: bName,
-                    causeSummary: $"SEVERED: {bName}",
-                    counterTip: "Watch the 3-stage coil & aim line!",
-                    impactPos: impactPos,
-                    killerPos: boss.Position);
-            }
+            CheckBossCollision(boss);
         }
 
         private void UpdateTripwires(float dt)
         {
-            if (IsCryoFrozen) return;
             for (int i = Tripwires.Count - 1; i >= 0; i--)
             {
                 var tw = Tripwires[i];
-                if (tw.TelegraphTimer > 0f)
+                if (!IsCryoFrozen)
                 {
-                    tw.TelegraphTimer -= dt;
-                    continue;
+                    if (tw.TelegraphTimer > 0f)
+                    {
+                        tw.TelegraphTimer -= dt;
+                        continue;
+                    }
+                    tw.ActiveTimer -= dt;
+                    if (tw.ActiveTimer <= 0f)
+                    {
+                        Tripwires.RemoveAt(i);
+                        continue;
+                    }
                 }
-                tw.ActiveTimer -= dt;
-                if (tw.ActiveTimer <= 0f)
+                else if (!tw.IsLive)
                 {
-                    Tripwires.RemoveAt(i);
                     continue;
                 }
                 if (Player.IsCutting && !IsPhaseDashing && TryHitSegmentWithTrail(tw.Start, tw.End, 1.15f, out Vec2 hitPt, out bool hitPlayerBody, out int hitTrailIndex))
@@ -2812,7 +2967,11 @@ namespace ImmuneVector.Core
                 VirusEntity v = Viruses[i];
                 v.WobblePhase += dt * 5.2f;
                 if (v.ChilledTimer > 0f) v.ChilledTimer = MathF.Max(0f, v.ChilledTimer - dt);
-                if (IsCryoFrozen) continue;
+                if (IsCryoFrozen)
+                {
+                    if (CheckVirusCollision(v)) return;
+                    continue;
+                }
                 float vdt = v.ChilledTimer > 0f ? dt * 0.58f : dt;
                 if (ActiveBlueprint.Gimmick == OrganGimmick.HeartbeatPulse && IsHeartbeatSurge)
                     vdt *= 1.22f;
@@ -2821,6 +2980,7 @@ namespace ImmuneVector.Core
                 if (v.ShockRingTimer > 0f)
                     v.ShockRingTimer = MathF.Max(0f, v.ShockRingTimer - dt);
 
+                bool skipMove = false;
                 switch (v.Kind)
                 {
                     case VirusKind.SporeMite:
@@ -2843,7 +3003,8 @@ namespace ImmuneVector.Core
                                 v.Velocity = v.TargetDir * (v.Speed * 2.05f);
                                 v.ActionTimer = 3.4f;
                             }
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         v.ActionTimer -= dt;
                         if (v.ActionTimer <= 0f && Player.IsCutting && Player.TrailCells.Count > 0)
@@ -2860,7 +3021,8 @@ namespace ImmuneVector.Core
                             }
                             v.TargetDir = (aim - v.Position).Normalized();
                             v.TelegraphTimer = 0.65f;
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         float curSpd = v.Velocity.Length;
                         if (curSpd > v.Speed)
@@ -2884,13 +3046,15 @@ namespace ImmuneVector.Core
                                 v.ActionTimer = (4.2f / ActiveBlueprint.DifficultyScale) + (float)_rng.NextDouble() * 1.8f;
                                 FrameEvents.Add(new SimEvent { Kind = "boss_shot", Position = v.Position });
                             }
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         v.ActionTimer -= dt;
                         if (v.ActionTimer <= 0f && Projectiles.Count < 14)
                         {
                             v.TelegraphTimer = 0.75f;
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         break;
 
@@ -2947,13 +3111,15 @@ namespace ImmuneVector.Core
                                     return;
                                 }
                             }
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         v.ActionTimer -= dt;
                         if (v.ActionTimer <= 0f && Player.IsCutting)
                         {
                             v.TelegraphTimer = 0.85f;
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         break;
 
@@ -2967,7 +3133,8 @@ namespace ImmuneVector.Core
                                 v.Velocity = (Player.VisualPos - v.Position).Normalized() * (v.Speed * 1.15f);
                                 v.ActionTimer = 4.6f;
                             }
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         v.ActionTimer -= dt;
                         if (v.ActionTimer <= 0f)
@@ -2984,7 +3151,8 @@ namespace ImmuneVector.Core
                                 break;
                             }
                             if (v.TelegraphTimer <= 0f) v.ActionTimer = 2.5f;
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         break;
 
@@ -2999,18 +3167,21 @@ namespace ImmuneVector.Core
                                 v.ActionTimer = 7.2f;
                                 FrameEvents.Add(new SimEvent { Kind = "mitosis_split", Position = v.Position, Label = "BROOD SPAWN!" });
                             }
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         v.ActionTimer -= dt;
                         if (v.ActionTimer <= 0f && Viruses.Count < 11)
                         {
                             v.TelegraphTimer = 0.90f;
-                            continue;
+                            skipMove = true;
+                            break;
                         }
                         break;
                 }
 
-                MoveAndBounceInInfected(ref v.Position, ref v.Velocity, v.Radius * 1.0f, vdt);
+                if (!skipMove)
+                    MoveAndBounceInInfected(ref v.Position, ref v.Velocity, GetVirusCollisionRadius(v), vdt);
 
                 // Smoothly drag articulated trailing body segments for NecroCreeper
                 if (v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 0)
@@ -3028,41 +3199,8 @@ namespace ImmuneVector.Core
                     }
                 }
 
-                if (Player.IsCutting && TryHitTrailOrPlayer(v.Position, GetVirusCollisionRadius(v), out Vec2 impactPos, out bool hitPlayerBody, out int hitTrailIndex))
-                {
-                    string displayName = GetVirusDisplayName(v.Kind);
-                    HandleTrailOrPlayerImpact(
-                        hitPlayerBody: hitPlayerBody,
-                        hitTrailIndex: hitTrailIndex,
-                        killerName: displayName,
-                        causeSummary: $"SEVERED: {displayName}",
-                        counterTip: "Protect your active cut trail!",
-                        impactPos: impactPos,
-                        killerPos: v.Position);
+                if (CheckVirusCollision(v))
                     return;
-                }
-
-                // Trailing NecroCreeper worm body segments collide according to their drawn size!
-                if (Player.IsCutting && v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 1)
-                {
-                    for (int s = 1; s < v.BodySegments.Count; s++)
-                    {
-                        float segR = v.Radius * MathF.Max(0.42f, 0.86f - s * 0.12f);
-                        if (TryHitTrailOrPlayer(v.BodySegments[s], segR, out Vec2 segImpact, out bool segHitBody, out int segTrailIdx))
-                        {
-                            string displayName = GetVirusDisplayName(v.Kind);
-                            HandleTrailOrPlayerImpact(
-                                hitPlayerBody: segHitBody,
-                                hitTrailIndex: segTrailIdx,
-                                killerName: displayName,
-                                causeSummary: $"SEVERED: {displayName}",
-                                counterTip: "Avoid the entire Necro Worm body!",
-                                impactPos: segImpact,
-                                killerPos: v.BodySegments[s]);
-                            return;
-                        }
-                    }
-                }
             }
         }
 
@@ -3120,18 +3258,19 @@ namespace ImmuneVector.Core
 
         private void UpdateProjectiles(float dt)
         {
-            if (IsCryoFrozen) return;
-
             for (int i = Projectiles.Count - 1; i >= 0; i--)
             {
                 var p = Projectiles[i];
-                p.LifeTimer -= dt;
-                float projDt = dt;
-                if (ActiveBlueprint.Gimmick == OrganGimmick.OsmoticZones && IsInsidePressureWell(p.Position))
-                    projDt *= 0.60f;
-                if (HasMutation(MutationId.StaticWeb) && Player.IsCutting && Vec2.DistanceSquared(p.Position, Player.VisualPos) <= 18f * 18f)
-                    projDt *= 0.55f;
-                p.Position += p.Velocity * projDt;
+                if (!IsCryoFrozen)
+                {
+                    p.LifeTimer -= dt;
+                    float projDt = dt;
+                    if (ActiveBlueprint.Gimmick == OrganGimmick.OsmoticZones && IsInsidePressureWell(p.Position))
+                        projDt *= 0.60f;
+                    if (HasMutation(MutationId.StaticWeb) && Player.IsCutting && Vec2.DistanceSquared(p.Position, Player.VisualPos) <= 18f * 18f)
+                        projDt *= 0.55f;
+                    p.Position += p.Velocity * projDt;
+                }
 
                 int gx = (int)p.Position.X;
                 int gy = (int)p.Position.Y;
@@ -3214,25 +3353,26 @@ namespace ImmuneVector.Core
 
         private void UpdatePhages(float dt)
         {
-            if (IsCryoFrozen) return;
-
             for (int i = 0; i < Phages.Count; i++)
             {
                 PhageCrawler phage = Phages[i];
                 if (!Board.IsPerimeter(phage.Cell))
                     phage.Cell = Board.FindNearestPerimeterCell(phage.Cell);
 
-                float speedMult = Board.Get(phage.Cell) == CellState.Cauterized ? 0.62f : 1.0f;
-                phage.StepAccumulator += phage.SpeedCellsPerSec * speedMult * dt;
-                int guard = 4;
-                while (phage.StepAccumulator >= 1f && guard-- > 0)
+                if (!IsCryoFrozen)
                 {
-                    phage.StepAccumulator -= 1f;
-                    CardinalDir nextDir = PickPerimeterStep(phage.Cell, phage.Dir, phage.Clockwise);
-                    if (nextDir != CardinalDir.None)
+                    float speedMult = Board.Get(phage.Cell) == CellState.Cauterized ? 0.62f : 1.0f;
+                    phage.StepAccumulator += phage.SpeedCellsPerSec * speedMult * dt;
+                    int guard = 4;
+                    while (phage.StepAccumulator >= 1f && guard-- > 0)
                     {
-                        phage.Dir = nextDir;
-                        phage.Cell = phage.Cell.Step(nextDir);
+                        phage.StepAccumulator -= 1f;
+                        CardinalDir nextDir = PickPerimeterStep(phage.Cell, phage.Dir, phage.Clockwise);
+                        if (nextDir != CardinalDir.None)
+                        {
+                            phage.Dir = nextDir;
+                            phage.Cell = phage.Cell.Step(nextDir);
+                        }
                     }
                 }
 

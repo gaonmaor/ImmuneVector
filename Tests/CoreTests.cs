@@ -50,6 +50,7 @@ namespace ImmuneVector.Tests
             Run("Direct body hit hits immediately; Clot Shield blocks trail chase; cancel disabled while chased", TestTrailChaseDirectBodyHitClotAndNoCancel);
             Run("TouchSteerFilter suppresses small jitters, diagonal wobble, and curved thumb drift", TestTouchSteerFilterDesensitized);
             Run("Enemy collision and wall bounce account for true enemy sizes & worm segments", TestSizeAwareEnemyCollision);
+            Run("No ghosting during telegraph, stun, Cryo-Stasis, fresh dive, or same-frame tunneling", TestNoGhostingDuringTelegraphStunCryoOrFreshDive);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -359,19 +360,20 @@ namespace ImmuneVector.Tests
 
         private static void TestStageClearThreshold()
         {
-            var cfg = new GameConfig { GridWidth = 24, GridHeight = 24, ClearTargetPercent = 80f };
+            var cfg = new GameConfig { GridWidth = 100, GridHeight = 40, ClearTargetPercent = 80f };
             var sim = new GameSimulation(cfg, seed: 11);
             sim.StartNewRun();
 
-            sim.Boss.Position = new Vec2(21.5f, 12f);
+            sim.Boss.Position = new Vec2(91.5f, 20f);
             sim.Boss.Velocity = new Vec2(0f, 0f);
             sim.Viruses.Clear();
             sim.Phages.Clear();
+            sim.Hazards.Clear();
 
-            for (int i = 0; i < 40 && sim.Player.GridPos.X < 19; i++)
+            for (int i = 0; i < 120 && sim.Player.GridPos.X < 81; i++)
                 sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Right });
 
-            for (int i = 0; i < 90 && sim.Phase == SimPhase.Playing; i++)
+            for (int i = 0; i < 120 && sim.Phase == SimPhase.Playing; i++)
                 sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
 
             Assert(sim.Phase == SimPhase.StageClear, $"Expected StageClear after >=80% cut, phase was {sim.Phase} ({sim.Board.ClearedPercent:0.1}%)");
@@ -503,7 +505,7 @@ namespace ImmuneVector.Tests
 
         private static void TestMultiBossThreeBossIsolation()
         {
-            var sim = new GameSimulation(new GameConfig { GridWidth = 36, GridHeight = 36 }, seed: 202);
+            var sim = new GameSimulation(new GameConfig { GridWidth = 48, GridHeight = 40 }, seed: 202);
             sim.StartNewRun();
             sim.SetupStage(6, resetRun: false); // Stage 6 = Marrow Citadel (3 bosses!)
 
@@ -512,16 +514,16 @@ namespace ImmuneVector.Tests
             sim.Phages.Clear();
             sim.Hazards.Clear();
 
-            // Place 1 boss on the left (smaller pocket) and 2 bosses on the right (larger pocket)
-            sim.Bosses[0].Position = new Vec2(7f, 18f);
+            // Place 1 boss on the left (smaller pocket) and 2 bosses on the right (larger pocket), clear of slice column 16
+            sim.Bosses[0].Position = new Vec2(8f, 20f);
             sim.Bosses[0].Velocity = new Vec2(0f, 0f);
-            sim.Bosses[1].Position = new Vec2(28f, 12f);
+            sim.Bosses[1].Position = new Vec2(38f, 12f);
             sim.Bosses[1].Velocity = new Vec2(0f, 0f);
-            sim.Bosses[2].Position = new Vec2(28f, 24f);
+            sim.Bosses[2].Position = new Vec2(38f, 28f);
             sim.Bosses[2].Velocity = new Vec2(0f, 0f);
 
-            // Walk left to column 12 so the left side is clearly smaller than right, then slice straight up
-            for (int i = 0; i < 40 && sim.Player.GridPos.X > 12; i++)
+            // Walk left to column 16 so the left side is clearly smaller than right, then slice straight up
+            for (int i = 0; i < 40 && sim.Player.GridPos.X > 16; i++)
                 sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left });
 
             int scoreBefore = sim.Score;
@@ -1381,11 +1383,86 @@ namespace ImmuneVector.Tests
                 "NecroCreeper trailing segment touching trail MUST ignite Red Trail-Chase");
 
             // 4) Circular wall bounce keeps boss from pushing deep into safe walls
-            sim.Boss.Position = new Vec2(5.5f, 20f);
+            sim.Boss.Position = new Vec2(9.0f, 20f);
             sim.Boss.Velocity = new Vec2(-20f, 0f);
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 12; i++)
                 sim.Update(0.016f, new InputSnapshot());
             Assert(sim.Boss.Velocity.X > 0f, "Boss moving left toward safe perimeter wall must bounce cleanly based on full body radius");
+        }
+
+        private static void TestNoGhostingDuringTelegraphStunCryoOrFreshDive()
+        {
+            var cfg = new GameConfig { GridWidth = 36, GridHeight = 36, HitFreezeDurationSec = 0.2f };
+
+            // 1) Fresh dive immediately after StartNewRun clears spawn invulnerability -> instant collision!
+            var sim = new GameSimulation(cfg, seed: 1001);
+            sim.StartNewRun();
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(28f, 10f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+            Assert(sim.Player.InvulnerableTimer > 0f, "Expected spawn invulnerability on perimeter");
+            var diveBlocker = sim.SpawnVirus(VirusKind.SporeMite, new Vec2(sim.Player.GridPos.X + 0.5f, sim.Player.GridPos.Y - 1.5f));
+            diveBlocker.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            Assert(sim.IsInHitFreeze || sim.TrailChase.Active,
+                $"Fresh dive into virus must NOT be ignored by spawn invulnerability (invuln={sim.Player.InvulnerableTimer}, cutting={sim.Player.IsCutting})");
+
+            // 2) Telegraphing PhageHunter touching trail STILL ignites Red Trail-Chase!
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(28f, 8f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 18; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            var mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            var hunter = sim.SpawnVirus(VirusKind.PhageHunter, new Vec2(mid.X + 0.5f, mid.Y + 0.5f));
+            hunter.Velocity = new Vec2(0f, 0f);
+            hunter.TelegraphTimer = 0.6f;
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.TrailChase.Active && sim.TrailChase.KillerName == "T4 PHAGE HUNTER",
+                "Telegraphing PhageHunter touching trail MUST ignite Red Trail-Chase (no ghosting)");
+
+            // 3) Stunned boss touching trail STILL ignites Red Trail-Chase!
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(28f, 8f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 18; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            sim.Boss.Position = new Vec2(mid.X + 0.5f + 4.5f, mid.Y + 0.5f);
+            sim.Boss.StunTimer = 2.0f;
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.TrailChase.Active && sim.TrailChase.KillerName == "CARDIAC APEX",
+                "Stunned boss touching trail MUST ignite Red Trail-Chase (no ghosting)");
+
+            // 4) Cryo-frozen virus touching player body STILL hits immediately!
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(28f, 8f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 10; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            sim.BioNodes.Add(new BioNodeEntity { Type = BioNodeType.CryoStasis, Cell = new GridPoint(5, 5), Position = new Vec2(5.5f, 5.5f) });
+            var frozenField = typeof(GameSimulation).GetProperty("CryoStasisTimer")!;
+            frozenField.SetValue(sim, 2.0f);
+            var iceMite = sim.SpawnVirus(VirusKind.SporeMite, sim.Player.VisualPos);
+            iceMite.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.IsInHitFreeze, "Cryo-frozen virus overlapping player body MUST trigger HitFreeze (no ghosting)");
+
+            // 5) Same-frame wall tunneling check: stepping through a virus straight into safe wall triggers collision!
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(28f, 8f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            // Move left near bottom-left corner, step up 1 cell into infected (x=1, y=34), then cut left straight into safe wall (x=0)!
+            for (int i = 0; i < 60 && sim.Player.GridPos.X > 2; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left });
+            sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            Assert(sim.Player.IsCutting && sim.Player.GridPos.X == 2, "Player should be cutting at x=2");
+            var wallGuard = sim.SpawnVirus(VirusKind.SporeMite, new Vec2(1.5f, sim.Player.GridPos.Y + 0.5f));
+            wallGuard.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.05f, new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true });
+            Assert(sim.IsInHitFreeze, "Cutting straight through a virus into a safe wall must NOT tunnel past the virus");
         }
     }
 }

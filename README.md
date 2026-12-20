@@ -1,4 +1,4 @@
-# Immune Vector `v0.10.1` — *Bioluminescent Roguelike Microscopic Volfied*
+# Immune Vector `v0.10.2` — *Bioluminescent Roguelike Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
@@ -6,7 +6,9 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 ---
 
-## Key Features (`v0.10.1` — Calmer Touch, Clean Screen & Full-Size Enemy Collisions)
+## Key Features (`v0.10.2` — Solid Always-On Collisions, Red Trail-Chase & Calm Touch)
+
+- **Solid, Always-On Sprite-Matched Collisions:** Eliminated telegraph/stun/Cryo-Stasis intangibility, ended perimeter spawn invulnerability the instant you launch a cut, blocked same-frame cut-completion tunneling through enemies, and calibrated per-species hitboxes & circular wall bounces to exact painted sprite dimensions.
 
 - **True Size-Aware Enemy Collisions:** Bosses, all 8 virus species (including golden-crowned Elites and articulated **Necro Worm** body segments!), projectiles, and Wall Phages now collide and bounce circularly using their true visible body sizes rather than tiny center points.
 - **Classic Volfied Red Trail-Chase Line:** When an enemy, boss, projectile, tripwire, or shock-ring touches your active cut line (away from your Nanobot body), a blazing **red chase line** ignites from the touch point and races toward you! Outrun it to the safe perimeter (slam Boost/Overdrive!) to complete the cut and score **`NARROW ESCAPE! +500`** — or get caught and hit! Direct hits on your Nanobot body still register immediately, **Clot Shield** blocks the ignition cleanly, and **Cryo-Stasis** freezes the chase.
@@ -48,8 +50,8 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.10.1_Win64.zip`.
-- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.10.1.apk`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.10.1_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.10.2_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.10.2.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.10.2_Web_HTML5.zip`.
 - **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

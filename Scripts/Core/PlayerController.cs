@@ -271,6 +271,7 @@ namespace ImmuneVector.Core
                     {
                         TrailOrigin = GridPos;
                         IsCutting = true;
+                        InvulnerableTimer = 0f; // Spawn/respawn protection ends immediately upon launching a cut!
                         IdleWhileCuttingSec = 0f;
                         TrailCells.Clear();
                         GridPos = next;

@@ -1028,7 +1028,7 @@ namespace ImmuneVector.Rendering
 
             // Active Cutting Filament + launch anchor pin
             var trail = _sim.Player.TrailCells;
-            if (trail.Count > 1)
+            if (trail.Count >= 1)
             {
                 float tension = Math.Clamp(trail.Count / 60f, 0f, 1f);
                 Color filamentCol = _sim.IsInHitFreeze
