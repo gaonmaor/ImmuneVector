@@ -24,4 +24,11 @@
   <ItemGroup Condition="'$(TwoDogWeb)' == 'true'">
     <PackageReference Include="2dog.godotsharp" Version="$(TwoDogVersion)" />
   </ItemGroup>
+  <Target Name="StripAndroidStaticArchives" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' And $(RuntimeIdentifier.StartsWith('android-'))">
+    <ItemGroup>
+      <_AndroidStaticArchives Include="$(PublishDir)**\*.a" />
+      <_AndroidStaticArchives Include="$(OutDir)**\*.a" />
+    </ItemGroup>
+    <Delete Files="@(_AndroidStaticArchives)" />
+  </Target>
 </Project>
