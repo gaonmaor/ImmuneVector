@@ -3,14 +3,14 @@
 ## 1. Project Settings (itch.io Dashboard)
 * **Title:** `Immune Vector`
 * **Project URL slug:** `immunue-vector` *(existing live URL: `https://gaonmaor.itch.io/immunue-vector`)*
-* **Short description / tagline:** `Bioluminescent roguelike Volfied: carve 8 organs, outrun the red trail-chase, draft 18 mutations & battle multi-bosses.`
+* **Short description / tagline:** `Roguelike Volfied: 12 viruses, 24 multi-rank mutations, 11 Apex Splices, endless Overclocks & 4-boss escalation!`
 * **Classification:** `Games`
 * **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP & Android APK!)*
 * **Embed options (itch.io HTML5):**
-  * Upload `dist/ImmuneVector_v0.10.2_Web_HTML5.zip` and check **"This file will be played in the browser"**
+  * Upload `dist/ImmuneVector_v0.11.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
   * Viewport dimensions: `1280 × 720`, **"Mobile friendly"** checked
   * **SharedArrayBuffer:** Leave **UNCHECKED** (single-threaded AOT WASM — works everywhere with zero header restrictions!)
-* **Release status:** `In development` *(v0.10.2)*
+* **Release status:** `In development` *(v0.11.0)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
 * **Genre:** `Action`
 * **Tags (up to 10):** `volfied`, `qix`, `arcade`, `retro`, `action`, `roguelite`, `2d`, `godot`, `microscopic`, `controller-support`
@@ -25,7 +25,7 @@
 
 **Immune Vector** is a modern roguelike **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** across 8 living organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, outrun the blazing **red trail-chase line**, and reclaim 80%+ of every slide!
 
-*Completely free (`v0.10.2`) — playable right in your browser (HTML5/WebAssembly), plus downloadable **Android APK** and **Windows 64-bit** builds!*
+*Completely free (`v0.11.0`) — playable right in your browser (HTML5/WebAssembly), plus downloadable **Android APK** and **Windows 64-bit** builds!*
 
 ---
 
@@ -49,8 +49,8 @@ Stages escalate from single-boss openings into **2-boss duels** and **3-boss fin
 
 ---
 
-### ✦ 8 Hand-Painted Virus Species & Elite Promotions
-Featuring **18 bespoke hand-painted bioluminescent sprites** animated with organic sway, glowing cores, and wounded heat-crack fissures:
+### ✦ 12 Hand-Painted Virus Species & Elite Promotions
+Featuring **22 bespoke hand-painted bioluminescent sprites** animated with organic sway, glowing cores, and wounded heat-crack fissures:
 * **Flagella Mites:** Fast whip-tailed magenta swimmers.
 * **T4 Phage Hunters:** 6-legged bacteriophages that lock onto and lunge straight at your active cutting trail.
 * **Corona Spitters:** Spiked lime coronaviruses firing glowing viral bolts.
@@ -59,13 +59,17 @@ Featuring **18 bespoke hand-painted bioluminescent sprites** animated with organ
 * **Carapace Coccus:** Armored 2 HP chitin coccus emitting telegraphed golden shock-rings.
 * **Phase Lancer:** Electric-violet plasma dart that telegraphs and warps across the slide.
 * **Brood Carrier:** Heavy 3 HP mother-sac birthing Spore Mites during the fight.
+* **Siphon Leech (`v0.11.0`):** Drains shield while cutting & supercharges the red trail-chase — pop to reclaim +30 Shield!
+* **Gravity Maw (`v0.11.0`):** Swirling cyan vortex pulling nearby threats before snapping a 3-bolt burst!
+* **Scarab Slicer (`v0.11.0`):** Armored amber stalker hunting your trail for a `1.22×` faster red chase!
+* **Mirror Prism (`v0.11.0`):** Crystalline prism linking nearby viruses with crackling laser tripwires!
 * **Elite Promotions & Wall Phages:** Larger golden-crowned Elites carry extra HP and drop `2×` Enzymes / `2.5×` score!
 
 ---
 
 ### ✦ Roguelike Progression, Leaderboard & Checkpoint Saves
 * **Strict Persistent Run Health:** Your HP (`HP X/5`) carries over between every level — never freely reset to 5! Renew via rare **Vital Cells**, **Stem Repair** flawless clears, or **Golden Symbiosis**.
-* **18 Mutations & 7 Apex Splices:** Draft 1 of 3 holographic prism-foil cards after every cleared slide (*Cryo-Wake*, *Micro-Cauterize*, *Witch-Time Graze*, *Phase Dash*, *Chain Lysis*, *Bio-Decoy*, *Reaper Edge*, *Static Web*, and more), and pair complementary picks to awaken 7 golden **Apex Splices**!
+* **24 Mutations (`Lv.1–Lv.3`), 11 Apex Splices & Infinite Overclocks:** Draft from 24 mutations with multi-rank upgrades (72 picks total!), awaken 11 golden **Apex Splices**, and stack infinite **Endless Overclock Protocols** (*Velocity*, *Vitality*, *Arsenal*, *Aegis*) so your build never runs dry!
 * **4 Mythic Bio-Cores:** Rare golden capsules granting run-defining relics (*Phoenix Membrane*, *Mirror Nanobot*, *Singularity Pulse*, *Aegis Reactor*).
 * **Bio-Lab Hangar & Daily Outbreak:** Bank Enzymes across runs to unlock 4 Nanobot Chassis, buy permanent upgrades, toggle 4 Bio-Hazard Pacts (`+25%–100%` multipliers), earn 8 Trophies, and compete in date-seeded **Daily Outbreak** (`+30%` Enzymes).
 * **Hall of Vectors Top-10 Leaderboard & Checkpoints:** Persistent **All-Time** and **Daily Outbreak** Top-10 leaderboards plus automatic between-level checkpoint saves across Desktop, Android, and WebAssembly!
@@ -94,13 +98,13 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 
 ### ✦ Install Instructions
 * **Browser (HTML5 / WebAssembly):** Click **Run game** directly on this page!
-* **Android (ARM64 APK):** Download `ImmuneVector_v0.10.2.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
-* **Windows (64-bit):** Download `ImmuneVector_v0.10.2_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
+* **Android (ARM64 APK):** Download `ImmuneVector_v0.11.0.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
+* **Windows (64-bit):** Download `ImmuneVector_v0.11.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
 
 ---
 
 ### ✦ Feedback Wanted!
-*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.10.2` Red Trail-Chase & Calm Precision Touch** release — drop a comment with your high score, build, or feedback!
+*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.11.0` Endless Evolution & 12 Virus Species** release — drop a comment with your high score, build, or feedback!
 
 ---
 
@@ -108,9 +112,9 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 * **Cover Image (`630×500`):** `store_kit/itch/immune_vector_cover_630x500.png`
 * **Studio Avatar (`512×512`):** `store_kit/itch/wonky_wolf_avatar_512x512.png`
 * **Build Files:**
-  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.10.2_Web_HTML5.zip` *(check "This file will be played in the browser")*
-  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.10.2.apk` *(Platform: Android)*
-  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.10.2_Win64.zip` *(Platform: Windows)*
+  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.11.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
+  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.11.0.apk` *(Platform: Android)*
+  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.11.0_Win64.zip` *(Platform: Windows)*
 * **Fresh `v0.10.0` Screenshots (`store_kit/screenshots/`):**
   1. `01_title_menu.png` — Title menu (`v0.10.0`)
   2. `02_action_viruses.png` — Cardiac Chamber action & cutting filament

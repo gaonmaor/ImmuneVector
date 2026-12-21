@@ -4,7 +4,7 @@ using ImmuneVector.Core;
 namespace ImmuneVector.Rendering
 {
     /// <summary>
-    /// Zero-GC registry of Immune Vector's 13 hand-painted bioluminescent dark-field sprites
+    /// Zero-GC registry of Immune Vector's 22 hand-painted bioluminescent dark-field sprites
     /// (modeled after Wyrm-Morph's SpriteVault) paired with living_sprite.gdshader.
     /// </summary>
     public static class BioSpriteVault
@@ -22,6 +22,10 @@ namespace ImmuneVector.Rendering
         public static Texture2D? VirusCarapaceCoccus { get; private set; }
         public static Texture2D? VirusPhaseLancer { get; private set; }
         public static Texture2D? VirusBroodCarrier { get; private set; }
+        public static Texture2D? VirusLeechDrainer { get; private set; }
+        public static Texture2D? VirusVortexMaw { get; private set; }
+        public static Texture2D? VirusTrailStalker { get; private set; }
+        public static Texture2D? VirusPrismWeaver { get; private set; }
 
         public static Texture2D? BossCardiacApex { get; private set; }
         public static Texture2D? BossVascularLeech { get; private set; }
@@ -50,6 +54,10 @@ namespace ImmuneVector.Rendering
             VirusCarapaceCoccus = LoadTex("res://Assets/Sprites/entities/virus_carapace_coccus.png");
             VirusPhaseLancer    = LoadTex("res://Assets/Sprites/entities/virus_phase_lancer.png");
             VirusBroodCarrier   = LoadTex("res://Assets/Sprites/entities/virus_brood_carrier.png");
+            VirusLeechDrainer   = LoadTex("res://Assets/Sprites/entities/virus_siphon_leech.png");
+            VirusVortexMaw      = LoadTex("res://Assets/Sprites/entities/virus_gravity_maw.png");
+            VirusTrailStalker   = LoadTex("res://Assets/Sprites/entities/virus_scarab_slicer.png");
+            VirusPrismWeaver    = LoadTex("res://Assets/Sprites/entities/virus_mirror_prism.png");
 
             BossCardiacApex   = LoadTex("res://Assets/Sprites/entities/boss_cardiac_apex.png");
             BossVascularLeech = LoadTex("res://Assets/Sprites/entities/boss_vascular_leech.png");
@@ -76,6 +84,10 @@ namespace ImmuneVector.Rendering
                 VirusKind.CarapaceCoccus => VirusCarapaceCoccus,
                 VirusKind.PhaseLancer    => VirusPhaseLancer,
                 VirusKind.BroodCarrier   => VirusBroodCarrier,
+                VirusKind.LeechDrainer   => VirusLeechDrainer,
+                VirusKind.VortexMaw      => VirusVortexMaw,
+                VirusKind.TrailStalker   => VirusTrailStalker,
+                VirusKind.PrismWeaver    => VirusPrismWeaver,
                 _ => VirusSporeMite
             };
         }

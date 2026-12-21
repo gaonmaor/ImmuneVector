@@ -28,7 +28,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.10.2";
+        public const string GameVersion = "v0.11.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -1336,10 +1336,11 @@ namespace ImmuneVector
 
             float cleared = _sim.Board.ClearedPercent;
             float caut = _sim.Board.CauterizedPercent;
-            _lblCleared.Text = $"{cleared:0}% / {_sim.Config.ClearTargetPercent:0}%";
+            float targetPct = _sim.ActiveBlueprint.ClearTargetPercent > 0f ? _sim.ActiveBlueprint.ClearTargetPercent : _sim.Config.ClearTargetPercent;
+            _lblCleared.Text = $"{cleared:0}% / {targetPct:0}%";
             _lblCleared.AddThemeColorOverride("font_color",
-                cleared >= 65f ? new Color(0.42f, 1.0f, 0.78f) : new Color(0.48f, 0.96f, 1.0f));
-            _clearanceBar.SetProgress(cleared, caut, _sim.Config.ClearTargetPercent);
+                cleared >= targetPct - 15f ? new Color(0.42f, 1.0f, 0.78f) : new Color(0.48f, 0.96f, 1.0f));
+            _clearanceBar.SetProgress(cleared, caut, targetPct);
 
             _lblScore.Text = $"{_sim.Score:N0}   ENZ {_sim.Enzymes}";
 
@@ -1382,7 +1383,8 @@ namespace ImmuneVector
                 _ => string.Empty
             };
             if (!string.IsNullOrEmpty(gimmickChip)) chips.Add(gimmickChip);
-            if (_sim.ActiveBlueprint.Mutator != StageMutator.None) chips.Add(_sim.ActiveBlueprint.MutatorTitle);
+            if (_sim.ActiveBlueprint.Mutator != StageMutator.None) chips.Add(_sim.ActiveBlueprint.CombinedMutatorLabel());
+            if (_sim.IsApexOverdriveActive) chips.Add("APEX OVERDRIVE");
             if (_sim.IsPhaseDashing) chips.Add("PHASE");
             if (_sim.HasMutation(MutationId.StaticWeb) && _sim.Player.IsCutting) chips.Add("WEB");
             if (_sim.IsFeverActive) chips.Add($"FEVER x2 {_sim.FeverTimer:0.0}s");
@@ -1605,7 +1607,11 @@ namespace ImmuneVector
         private void SyncDraftOverlay()
         {
             var opts = _sim.PendingDraftOptions;
-            _draftSubtitle.Text = $"STAGE {_sim.StageNumber} CLEAR  |  PICK 1 EVOLUTION (KEYS 1/2/3  |  ESC MENU)  |  ACTIVE: {_sim.ActiveMutations.Count} MUT, {_sim.ActiveSplices.Count} SPLICE";
+            int totalRanks = 0;
+            foreach (var kv in _sim.MutationRanks) totalRanks += kv.Value;
+            int totalOC = _sim.OverclockVelocity + _sim.OverclockArsenal + _sim.OverclockAegis;
+            string ocTxt = totalOC > 0 ? $", {totalOC} OC" : string.Empty;
+            _draftSubtitle.Text = $"STAGE {_sim.StageNumber} CLEAR  |  PICK 1 EVOLUTION (1/2/3 | ESC)  |  {totalRanks} RANKS, {_sim.ActiveSplices.Count} SPLICE{ocTxt}";
 
             for (int i = 0; i < 3; i++)
             {
@@ -1615,21 +1621,31 @@ namespace ImmuneVector
                 var o = opts[i];
                 _draftTags[i].Text = $"[{i + 1}]  {o.Tag}";
                 bool isSplice = o.CompletesSplice.HasValue;
+                bool isOverclock = o.OverclockKind != OverclockProtocolKind.None;
+                bool isRankUp = !isOverclock && o.TargetRank > 1;
                 _draftArts[i].Mutation = o.Id;
-                _draftArts[i].IsApexSplice = isSplice;
+                _draftArts[i].IsApexSplice = isSplice || isOverclock;
+                _draftArts[i].TargetRank = o.TargetRank;
+                _draftArts[i].OverclockKind = o.OverclockKind;
                 _draftArts[i].QueueRedraw();
                 _draftTitles[i].Text = o.Title;
                 _draftDescs[i].Text = o.Desc;
-                _draftSpliceBadges[i].Visible = isSplice;
-                _draftSpliceBadges[i].Text = isSplice ? o.SpliceHint : string.Empty;
-                _draftPickBtns[i].Text = isSplice ? "AWAKEN SPLICE" : "SELECT";
-                _draftCards[i].AddThemeStyleboxOverride("panel", CreateGlassPanel(
-                    isSplice ? new Color(0.11f, 0.08f, 0.03f, 0.96f) : new Color(0.03f, 0.075f, 0.145f, 0.96f),
-                    isSplice ? new Color(1.0f, 0.86f, 0.32f, 0.98f) : new Color(0.32f, 0.94f, 1.0f, 0.88f),
-                    radius: 14));
-                _draftFoilMats[i]?.SetShaderParameter("u_accent",
-                    isSplice ? new Color(1.0f, 0.88f, 0.34f, 1.0f) : new Color(0.34f, 0.96f, 1.0f, 1.0f));
-                _draftFoilMats[i]?.SetShaderParameter("u_intensity", isSplice ? 0.62f : 0.36f);
+                _draftSpliceBadges[i].Visible = isSplice || isOverclock;
+                _draftSpliceBadges[i].Text = isSplice ? o.SpliceHint : (isOverclock ? "ENDLESS PROTOCOL - STACKS FOREVER" : string.Empty);
+                _draftPickBtns[i].Text = isSplice ? "AWAKEN SPLICE" : (isOverclock ? "OVERCLOCK" : (isRankUp ? $"UPGRADE LV.{o.TargetRank}" : "SELECT"));
+                Color bgCol = isSplice || isOverclock
+                    ? new Color(0.11f, 0.08f, 0.03f, 0.96f)
+                    : isRankUp
+                        ? new Color(0.03f, 0.095f, 0.115f, 0.96f)
+                        : new Color(0.03f, 0.075f, 0.145f, 0.96f);
+                Color borderCol = isSplice || isOverclock
+                    ? new Color(1.0f, 0.86f, 0.32f, 0.98f)
+                    : isRankUp
+                        ? new Color(0.36f, 1.0f, 0.72f, 0.92f)
+                        : new Color(0.32f, 0.94f, 1.0f, 0.88f);
+                _draftCards[i].AddThemeStyleboxOverride("panel", CreateGlassPanel(bgCol, borderCol, radius: 14));
+                _draftFoilMats[i]?.SetShaderParameter("u_accent", borderCol);
+                _draftFoilMats[i]?.SetShaderParameter("u_intensity", isSplice || isOverclock ? 0.62f : (isRankUp ? 0.48f : 0.36f));
             }
             if (opts.Count > 0)
                 _draftPickBtns[0].CallDeferred(Control.MethodName.GrabFocus);
@@ -2107,7 +2123,7 @@ namespace ImmuneVector
 
             var colViruses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colViruses.AddThemeConstantOverride("separation", 3);
-            colViruses.AddChild(CreateHudLabel("8 VIRUS SPECIES", 13, new Color(0.45f, 0.98f, 1.0f), bold: true));
+            colViruses.AddChild(CreateHudLabel("12 VIRUS SPECIES", 13, new Color(0.45f, 0.98f, 1.0f), bold: true));
             AddCompactRow(colViruses, "* Flagella Mite - Fast swimmer", new Color(1.0f, 0.44f, 0.82f));
             AddCompactRow(colViruses, "* T4 Phage - Trail lunger", new Color(1.0f, 0.58f, 0.28f));
             AddCompactRow(colViruses, "* Corona - Spore spitter", new Color(0.58f, 1.0f, 0.36f));
@@ -2116,6 +2132,10 @@ namespace ImmuneVector
             AddCompactRow(colViruses, "* Carapace - 2HP Shock-ring", new Color(0.36f, 0.94f, 1.0f));
             AddCompactRow(colViruses, "* Phase Lancer - Warp dart", new Color(0.86f, 0.48f, 1.0f));
             AddCompactRow(colViruses, "* Brood Carrier - 3HP Spawner", new Color(1.0f, 0.62f, 0.34f));
+            AddCompactRow(colViruses, "* Siphon Leech - Drains SHD", new Color(0.96f, 0.36f, 0.82f));
+            AddCompactRow(colViruses, "* Gravity Maw - Pulls & bursts", new Color(0.36f, 0.86f, 1.0f));
+            AddCompactRow(colViruses, "* Scarab Slicer - Fast chase", new Color(1.0f, 0.44f, 0.22f));
+            AddCompactRow(colViruses, "* Mirror Prism - Links wires", new Color(0.88f, 0.52f, 1.0f));
 
             var colBosses = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             colBosses.AddThemeConstantOverride("separation", 3);

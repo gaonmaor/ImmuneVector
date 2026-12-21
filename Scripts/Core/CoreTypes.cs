@@ -47,7 +47,11 @@ namespace ImmuneVector.Core
         NecroCreeper = 4,   // Segmented viral worm that gnaws Healing walls
         CarapaceCoccus = 5, // Armored chitin coccus emitting telegraphed Shock-Rings (Stage 3+)
         PhaseLancer = 6,    // Electric-violet plasma dart that telegraphs & warps (Stage 4+)
-        BroodCarrier = 7    // Heavy mother-sac birthing Spore Mites (Stage 6+)
+        BroodCarrier = 7,   // Heavy mother-sac birthing Spore Mites (Stage 6+)
+        LeechDrainer = 8,   // Siphon Leech draining shield & accelerating red chase (Stage 5+)
+        VortexMaw = 9,      // Gravity Maw pulsing pull field & firing radial bolts (Stage 7+)
+        TrailStalker = 10,  // Scarab Slicer steering into active trail for fast red chase (Stage 9+)
+        PrismWeaver = 11    // Mirror Prism linking nearby viruses with live laser wire (Stage 11+)
     }
 
     public enum SimPhase : byte

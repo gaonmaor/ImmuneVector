@@ -22,7 +22,13 @@ namespace ImmuneVector.Core
         ChainLysis = 14,
         BioDecoy = 15,
         ReaperEdge = 16,
-        StaticWeb = 17
+        StaticWeb = 17,
+        BackfireFuse = 18,
+        NanoSwarm = 19,
+        ThermalSurge = 20,
+        AdaptivePlating = 21,
+        PulseNova = 22,
+        BountyGenome = 23
     }
 
     public enum ApexSpliceId : byte
@@ -33,7 +39,20 @@ namespace ImmuneVector.Core
         GoldenSymbiosis = 3,     // EnzymeSiphon + LeechShield
         ImmortalShell = 4,       // StemRepair + MicroCauterize
         PrismOverdrive = 5,      // PhaseDash + LaserMatrix
-        CytokineStorm = 6        // ChainLysis + TurretAmplifier
+        CytokineStorm = 6,       // ChainLysis + TurretAmplifier
+        PhantomCauterize = 7,    // BioDecoy + BackfireFuse
+        SwarmSingularity = 8,    // BioMagnet + NanoSwarm
+        SolarScalpel = 9,        // ReaperEdge + ThermalSurge
+        BastionCore = 10         // StaticWeb + AdaptivePlating
+    }
+
+    public enum OverclockProtocolKind : byte
+    {
+        None = 0,
+        Velocity = 1,
+        Vitality = 2,
+        Arsenal = 3,
+        Aegis = 4
     }
 
     public enum MythicCoreId : byte
@@ -181,8 +200,12 @@ namespace ImmuneVector.Core
         public int DailySeed { get; set; }
         public string DailyLabel { get; set; } = string.Empty;
         public List<int> Mutations { get; set; } = new List<int>();
+        public Dictionary<int, int> MutationRanks { get; set; } = new Dictionary<int, int>();
         public List<int> ApexSplices { get; set; } = new List<int>();
         public List<int> MythicCores { get; set; } = new List<int>();
+        public int OverclockVelocity { get; set; }
+        public int OverclockArsenal { get; set; }
+        public int OverclockAegis { get; set; }
         public bool PhoenixUsed { get; set; }
         public bool PendingDraft { get; set; }
         public string SavedAtUtc { get; set; } = string.Empty;
@@ -195,14 +218,17 @@ namespace ImmuneVector.Core
         public string Title { get; init; } = string.Empty;
         public string Tag { get; init; } = string.Empty;
         public string Desc { get; init; } = string.Empty;
+        public int TargetRank { get; init; } = 1;
+        public OverclockProtocolKind OverclockKind { get; init; } = OverclockProtocolKind.None;
         public ApexSpliceId? CompletesSplice { get; init; }
         public string SpliceHint { get; init; } = string.Empty;
     }
 
     public static class RoguelikeCatalog
     {
-        public const int MutationCount = 18;
-        public const int ApexSpliceCount = 7;
+        public const int MutationCount = 24;
+        public const int MaxMutationRank = 3;
+        public const int ApexSpliceCount = 11;
         public const int MythicCoreCount = 4;
         public const int ChassisCount = 4;
         public const int AchievementCount = 8;
@@ -243,7 +269,8 @@ namespace ImmuneVector.Core
                 "Start every slide with Antibody Laser.",
                 MutationId.PhaseDash, ApexSpliceId.PrismOverdrive),
             new MutationDef(MutationId.BioMagnet, "BIO-MAGNET", "LOOT",
-                "Extra Bio-Node spawns and +30% trap score."),
+                "Extra Bio-Node spawns and +30% trap score.",
+                MutationId.NanoSwarm, ApexSpliceId.SwarmSingularity),
             new MutationDef(MutationId.StemRepair, "STEM REPAIR", "RENEW",
                 "Flawless clear restores +1 HP; bold cuts +30 SHD.",
                 MutationId.MicroCauterize, ApexSpliceId.ImmortalShell),
@@ -254,11 +281,30 @@ namespace ImmuneVector.Core
                 "Virus pops chill & crack nearby pathogens.",
                 MutationId.TurretAmplifier, ApexSpliceId.CytokineStorm),
             new MutationDef(MutationId.BioDecoy, "BIO-DECOY", "DECOY",
-                "Diving drops a decoy luring Hunters & Boss lunges."),
+                "Diving drops a decoy luring Hunters & Boss lunges.",
+                MutationId.BackfireFuse, ApexSpliceId.PhantomCauterize),
             new MutationDef(MutationId.ReaperEdge, "REAPER EDGE", "REAPER",
-                ">=22% cuts deal 2x boss damage & +40% Enzymes."),
+                ">=22% cuts deal 2x boss damage & +40% Enzymes.",
+                MutationId.ThermalSurge, ApexSpliceId.SolarScalpel),
             new MutationDef(MutationId.StaticWeb, "STATIC WEB", "STATIC",
-                "Trail slows bolts by 45% & blocks 1 hit per cut.")
+                "Trail slows bolts by 45% & blocks 1 hit per cut.",
+                MutationId.AdaptivePlating, ApexSpliceId.BastionCore),
+            new MutationDef(MutationId.BackfireFuse, "BACKFIRE FUSE", "CHASE",
+                "Slows red chase 22%; escaping stuns bosses & 2x bonus.",
+                MutationId.BioDecoy, ApexSpliceId.PhantomCauterize),
+            new MutationDef(MutationId.NanoSwarm, "NANO SWARM", "DRONES",
+                "Completed cuts launch 2 homing drones at threats.",
+                MutationId.BioMagnet, ApexSpliceId.SwarmSingularity),
+            new MutationDef(MutationId.ThermalSurge, "THERMAL SURGE", "THERM",
+                "+10% Overdrive speed; burns nearby viruses mid-cut.",
+                MutationId.ReaperEdge, ApexSpliceId.SolarScalpel),
+            new MutationDef(MutationId.AdaptivePlating, "ADAPTIVE PLATING", "HULL",
+                "+1 Max HP now & -15% perimeter shield drain.",
+                MutationId.StaticWeb, ApexSpliceId.BastionCore),
+            new MutationDef(MutationId.PulseNova, "PULSE NOVA", "NOVA",
+                "Clot Pulse repels viruses & clears bolts in radius."),
+            new MutationDef(MutationId.BountyGenome, "BOUNTY GENOME", "BOUNTY",
+                "+45% Elite & Boss rewards; +1.8s Fever per Elite.")
         };
 
         public static readonly ChassisDef[] ChassisList =
@@ -280,6 +326,57 @@ namespace ImmuneVector.Core
         public static MutationDef GetMutation(MutationId id) => Mutations[(int)id];
         public static ChassisDef GetChassis(NanobotChassisId id) => ChassisList[(int)id];
 
+        public static string MutationRankDesc(MutationId id, int targetRank)
+        {
+            if (targetRank <= 1) return GetMutation(id).Desc;
+            return id switch
+            {
+                MutationId.CryoWake => $"LV.{targetRank}: Stronger trail chill & wider freeze aura.",
+                MutationId.MicroCauterize => $"LV.{targetRank}: Lower Cauterize threshold to {(targetRank == 2 ? "9.5%" : "8.0%")}!",
+                MutationId.WitchTimeGraze => $"LV.{targetRank}: Longer {(targetRank == 2 ? "1.8s" : "2.3s")} graze slow-motion.",
+                MutationId.VolatileSeam => $"LV.{targetRank}: Wider seam blast radius clearing more bolts.",
+                MutationId.ArcPerimeter => $"LV.{targetRank}: Faster rim zap cadence & +bonus score.",
+                MutationId.EnzymeSiphon => $"LV.{targetRank}: +{45 + (targetRank - 1) * 25}% Enzymes & faster Fever.",
+                MutationId.HyperFilament => $"LV.{targetRank}: +{18 + (targetRank - 1) * 8}% cutting & rim speed.",
+                MutationId.OverclockClot => $"LV.{targetRank}: Faster Clot CD & +{(targetRank - 1) * 0.35f:0.0}s shield.",
+                MutationId.TurretAmplifier => $"LV.{targetRank}: Turrets fire {(targetRank == 2 ? "triple" : "quad")} rapid bolts!",
+                MutationId.LeechShield => $"LV.{targetRank}: Popping viruses restores +{25 + (targetRank - 1) * 15} Shield.",
+                MutationId.LaserMatrix => $"LV.{targetRank}: Longer {11 + (targetRank - 1) * 6}s opening Antibody Laser.",
+                MutationId.BioMagnet => $"LV.{targetRank}: More Bio-Nodes & +{30 + (targetRank - 1) * 20}% trap score.",
+                MutationId.StemRepair => $"LV.{targetRank}: Bold cuts restore +{30 + (targetRank - 1) * 15} SHD.",
+                MutationId.PhaseDash => $"LV.{targetRank}: Extended {(0.65f + (targetRank - 1) * 0.30f):0.0}s Phase Dash.",
+                MutationId.ChainLysis => $"LV.{targetRank}: Wider Chain Lysis splash & stronger crack.",
+                MutationId.BioDecoy => $"LV.{targetRank}: Faster decoy recharge & longer lure.",
+                MutationId.ReaperEdge => $"LV.{targetRank}: Bold cuts deal {2.0f + (targetRank - 1) * 0.5f:0.0}x boss damage.",
+                MutationId.StaticWeb => $"LV.{targetRank}: Blocks {targetRank} enemy bolts per cut!",
+                MutationId.BackfireFuse => $"LV.{targetRank}: Slows red chase {11 + 11 * targetRank}% & stronger stun.",
+                MutationId.NanoSwarm => $"LV.{targetRank}: Launches {2 * targetRank} homing drones per cut!",
+                MutationId.ThermalSurge => $"LV.{targetRank}: +{10 + (targetRank - 1) * 8}% Overdrive speed & faster burn.",
+                MutationId.AdaptivePlating => $"LV.{targetRank}: +1 Max HP & -{15 + (targetRank - 1) * 12}% shield drain.",
+                MutationId.PulseNova => $"LV.{targetRank}: Massive {16 + (targetRank - 1) * 6}-cell repel nova.",
+                MutationId.BountyGenome => $"LV.{targetRank}: +{45 + (targetRank - 1) * 35}% Elite/Boss rewards!",
+                _ => GetMutation(id).Desc
+            };
+        }
+
+        public static string OverclockTitle(OverclockProtocolKind kind) => kind switch
+        {
+            OverclockProtocolKind.Velocity => "OVERCLOCK: VELOCITY",
+            OverclockProtocolKind.Vitality => "OVERCLOCK: VITALITY",
+            OverclockProtocolKind.Arsenal => "OVERCLOCK: ARSENAL",
+            OverclockProtocolKind.Aegis => "OVERCLOCK: AEGIS",
+            _ => "OVERCLOCK"
+        };
+
+        public static string OverclockDesc(OverclockProtocolKind kind) => kind switch
+        {
+            OverclockProtocolKind.Velocity => "+6% Speed & +15% Score/Enzymes (stacks forever).",
+            OverclockProtocolKind.Vitality => "+1 Max HP (up to 9) & heal +1 HP right now.",
+            OverclockProtocolKind.Arsenal => "+1 starting Bio-Turret & +18% turret/laser fire rate.",
+            OverclockProtocolKind.Aegis => "Start each slide w/ Clot-Aegis & -10% Clot CD.",
+            _ => ""
+        };
+
         public static string SpliceTitle(ApexSpliceId id) => id switch
         {
             ApexSpliceId.AbsoluteZeroShatter => "ABSOLUTE ZERO SHATTER",
@@ -289,6 +386,10 @@ namespace ImmuneVector.Core
             ApexSpliceId.ImmortalShell => "IMMORTAL SHELL",
             ApexSpliceId.PrismOverdrive => "PRISM OVERDRIVE",
             ApexSpliceId.CytokineStorm => "CYTOKINE STORM",
+            ApexSpliceId.PhantomCauterize => "PHANTOM CAUTERIZE",
+            ApexSpliceId.SwarmSingularity => "SWARM SINGULARITY",
+            ApexSpliceId.SolarScalpel => "SOLAR SCALPEL",
+            ApexSpliceId.BastionCore => "BASTION CORE",
             _ => "APEX SPLICE"
         };
 
@@ -301,6 +402,10 @@ namespace ImmuneVector.Core
             ApexSpliceId.ImmortalShell => "Every 2nd Cauterized cut grants Clot-Aegis +20 SHD.",
             ApexSpliceId.PrismOverdrive => "Clot Pulse fires 8-way bolt nova & stuns bosses.",
             ApexSpliceId.CytokineStorm => "Chain Lysis launches 2 homing bolts at threats.",
+            ApexSpliceId.PhantomCauterize => "Escaping a red chase forces permanent Cauterize!",
+            ApexSpliceId.SwarmSingularity => "Nano Swarm fires 2x homing drones per cut.",
+            ApexSpliceId.SolarScalpel => ">=18% cuts deal 2.4x boss damage & +1s stun.",
+            ApexSpliceId.BastionCore => "Start every slide w/ Clot-Aegis & +1 Static Web block.",
             _ => ""
         };
 

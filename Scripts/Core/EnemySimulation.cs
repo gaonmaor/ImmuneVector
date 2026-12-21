@@ -94,6 +94,10 @@ namespace ImmuneVector.Core
         public int Hp = 1;
         public bool IsElite;
         public float ChilledTimer; // Chilled by Cryo-Wake trail mutation!
+        public bool IsSiphoning; // LeechDrainer actively siphoning player shield
+        public float GravityPulseTimer; // VortexMaw active pull pulse timer
+        public Vec2 LinkTargetPos; // PrismWeaver target virus link position
+        public float LinkVisualTimer; // PrismWeaver visual link telegraph fade
         public List<Vec2> BodySegments { get; } = new List<Vec2>(6); // For NecroCreeper segmented worm
     }
 

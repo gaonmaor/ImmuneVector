@@ -15,6 +15,8 @@ namespace ImmuneVector.UI
     {
         public MutationId Mutation { get; set; }
         public bool IsApexSplice { get; set; }
+        public int TargetRank { get; set; } = 1;
+        public OverclockProtocolKind OverclockKind { get; set; } = OverclockProtocolKind.None;
 
         private float _time;
 
@@ -40,7 +42,9 @@ namespace ImmuneVector.UI
 
             Vector2 c = sz * 0.5f;
             float r = MathF.Min(sz.X, sz.Y) * 0.36f;
-            Color accent = AccentFor(Mutation);
+            Color accent = OverclockKind != OverclockProtocolKind.None
+                ? new Color(1.0f, 0.86f, 0.28f)
+                : AccentFor(Mutation);
 
             // Recessed dark-field microscope circular aperture backdrop
             Rect2 box = new Rect2(Vector2.Zero, sz);
@@ -69,62 +73,98 @@ namespace ImmuneVector.UI
             DrawLine(new Vector2(8, c.Y), new Vector2(c.X - r * 1.32f, c.Y), hair, 1.2f);
             DrawLine(new Vector2(c.X + r * 1.32f, c.Y), new Vector2(sz.X - 8, c.Y), hair, 1.2f);
 
-            switch (Mutation)
+            if (OverclockKind != OverclockProtocolKind.None)
             {
-                case MutationId.CryoWake:
-                    DrawCryoWake(c, r);
-                    break;
-                case MutationId.MicroCauterize:
-                    DrawMicroCauterize(c, r);
-                    break;
-                case MutationId.WitchTimeGraze:
-                    DrawWitchTime(c, r);
-                    break;
-                case MutationId.VolatileSeam:
-                    DrawVolatileSeam(c, r);
-                    break;
-                case MutationId.ArcPerimeter:
-                    DrawArcPerimeter(c, r);
-                    break;
-                case MutationId.EnzymeSiphon:
-                    DrawEnzymeSiphon(c, r);
-                    break;
-                case MutationId.HyperFilament:
-                    DrawHyperFilament(c, r);
-                    break;
-                case MutationId.OverclockClot:
-                    DrawOverclockClot(c, r);
-                    break;
-                case MutationId.TurretAmplifier:
-                    DrawTurretAmp(c, r);
-                    break;
-                case MutationId.LeechShield:
-                    DrawLeechShield(c, r);
-                    break;
-                case MutationId.LaserMatrix:
-                    DrawLaserMatrix(c, r);
-                    break;
-                case MutationId.BioMagnet:
-                    DrawBioMagnet(c, r);
-                    break;
-                case MutationId.StemRepair:
-                    DrawStemRepair(c, r);
-                    break;
-                case MutationId.PhaseDash:
-                    DrawPhaseDash(c, r);
-                    break;
-                case MutationId.ChainLysis:
-                    DrawChainLysis(c, r);
-                    break;
-                case MutationId.BioDecoy:
-                    DrawBioDecoy(c, r);
-                    break;
-                case MutationId.ReaperEdge:
-                    DrawReaperEdge(c, r);
-                    break;
-                case MutationId.StaticWeb:
-                    DrawStaticWeb(c, r);
-                    break;
+                DrawOverclockEmblem(c, r, OverclockKind);
+            }
+            else
+            {
+                switch (Mutation)
+                {
+                    case MutationId.CryoWake:
+                        DrawCryoWake(c, r);
+                        break;
+                    case MutationId.MicroCauterize:
+                        DrawMicroCauterize(c, r);
+                        break;
+                    case MutationId.WitchTimeGraze:
+                        DrawWitchTime(c, r);
+                        break;
+                    case MutationId.VolatileSeam:
+                        DrawVolatileSeam(c, r);
+                        break;
+                    case MutationId.ArcPerimeter:
+                        DrawArcPerimeter(c, r);
+                        break;
+                    case MutationId.EnzymeSiphon:
+                        DrawEnzymeSiphon(c, r);
+                        break;
+                    case MutationId.HyperFilament:
+                        DrawHyperFilament(c, r);
+                        break;
+                    case MutationId.OverclockClot:
+                        DrawOverclockClot(c, r);
+                        break;
+                    case MutationId.TurretAmplifier:
+                        DrawTurretAmp(c, r);
+                        break;
+                    case MutationId.LeechShield:
+                        DrawLeechShield(c, r);
+                        break;
+                    case MutationId.LaserMatrix:
+                        DrawLaserMatrix(c, r);
+                        break;
+                    case MutationId.BioMagnet:
+                        DrawBioMagnet(c, r);
+                        break;
+                    case MutationId.StemRepair:
+                        DrawStemRepair(c, r);
+                        break;
+                    case MutationId.PhaseDash:
+                        DrawPhaseDash(c, r);
+                        break;
+                    case MutationId.ChainLysis:
+                        DrawChainLysis(c, r);
+                        break;
+                    case MutationId.BioDecoy:
+                        DrawBioDecoy(c, r);
+                        break;
+                    case MutationId.ReaperEdge:
+                        DrawReaperEdge(c, r);
+                        break;
+                    case MutationId.StaticWeb:
+                        DrawStaticWeb(c, r);
+                        break;
+                    case MutationId.BackfireFuse:
+                        DrawBackfireFuse(c, r);
+                        break;
+                    case MutationId.NanoSwarm:
+                        DrawNanoSwarm(c, r);
+                        break;
+                    case MutationId.ThermalSurge:
+                        DrawThermalSurge(c, r);
+                        break;
+                    case MutationId.AdaptivePlating:
+                        DrawAdaptivePlating(c, r);
+                        break;
+                    case MutationId.PulseNova:
+                        DrawPulseNova(c, r);
+                        break;
+                    case MutationId.BountyGenome:
+                        DrawBountyGenome(c, r);
+                        break;
+                }
+            }
+
+            // Crisp glowing rank-up chevrons on LV.2 / LV.3 upgrade cards!
+            if (OverclockKind == OverclockProtocolKind.None && TargetRank > 1)
+            {
+                Color rkCol = TargetRank >= 3 ? new Color(1.0f, 0.88f, 0.34f) : new Color(0.36f, 1.0f, 0.72f);
+                for (int s = 0; s < TargetRank; s++)
+                {
+                    Vector2 sp = new Vector2(sz.X - 16f - s * 14f, 14f);
+                    DrawDiamond(sp, 5.2f, 0f, rkCol);
+                }
             }
 
             // Crisp beveled inner frame border
@@ -439,6 +479,79 @@ namespace ImmuneVector.UI
             DrawCircle(c, r * 0.18f, Colors.White);
         }
 
+        private void DrawBackfireFuse(Vector2 c, float r)
+        {
+            Color red = new Color(1.0f, 0.24f, 0.34f);
+            Color gold = new Color(1.0f, 0.88f, 0.36f);
+            DrawArc(c, r * 0.88f, _time * 1.4f, _time * 1.4f + Mathf.Pi * 1.4f, 28, red, 3.0f, true);
+            DrawDiamond(c, r * 0.45f, -_time * 2.2f, gold);
+            DrawCircle(c, r * 0.18f, Colors.White);
+        }
+
+        private void DrawNanoSwarm(Vector2 c, float r)
+        {
+            Color col = new Color(0.32f, 0.98f, 0.86f);
+            DrawCircle(c, r * 0.24f, Colors.White);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = _time * 2.6f + i * (Mathf.Pi * 0.5f);
+                Vector2 dp = c + new Vector2(MathF.Cos(a), MathF.Sin(a)) * (r * 0.72f);
+                DrawLine(c, dp, new Color(col.R, col.G, col.B, 0.45f), 1.6f, true);
+                DrawDiamond(dp, r * 0.24f, a, col);
+            }
+        }
+
+        private void DrawThermalSurge(Vector2 c, float r)
+        {
+            Color hot = new Color(1.0f, 0.48f, 0.14f);
+            float p = 1f + 0.10f * MathF.Sin(_time * 8f);
+            DrawHex(c, r * 0.82f * p, _time * 0.4f, new Color(0.45f, 0.10f, 0.04f, 0.86f), hot);
+            DrawDiamond(c, r * 0.48f * p, -_time * 1.5f, new Color(1.0f, 0.88f, 0.34f));
+            DrawCircle(c, r * 0.18f, Colors.White);
+        }
+
+        private void DrawAdaptivePlating(Vector2 c, float r)
+        {
+            Color col = new Color(0.38f, 1.0f, 0.74f);
+            DrawHex(c, r * 0.96f, 0f, new Color(0.06f, 0.22f, 0.16f, 0.88f), col);
+            DrawHex(c, r * 0.58f, Mathf.Pi / 6f, new Color(0.14f, 0.48f, 0.34f, 0.88f), Colors.White);
+            DrawLine(c + new Vector2(-r * 0.28f, 0f), c + new Vector2(r * 0.28f, 0f), Colors.White, 2.4f);
+            DrawLine(c + new Vector2(0f, -r * 0.28f), c + new Vector2(0f, r * 0.28f), Colors.White, 2.4f);
+        }
+
+        private void DrawPulseNova(Vector2 c, float r)
+        {
+            Color col = new Color(0.42f, 0.94f, 1.0f);
+            float wave = (_time * 0.8f) % 1f;
+            DrawArc(c, r * (0.28f + wave * 0.82f), 0f, Mathf.Tau, 32, new Color(col.R, col.G, col.B, 1f - wave), 2.8f, true);
+            DrawArc(c, r * 0.58f, 0f, Mathf.Tau, 28, new Color(1.0f, 0.88f, 0.36f, 0.8f), 1.8f, true);
+            DrawCircle(c, r * 0.22f, Colors.White);
+        }
+
+        private void DrawBountyGenome(Vector2 c, float r)
+        {
+            Color gold = new Color(1.0f, 0.86f, 0.28f);
+            DrawDiamond(c, r * 0.86f, _time * 0.35f, new Color(0.32f, 0.20f, 0.04f, 0.86f));
+            DrawArc(c, r * 0.82f, -_time * 0.8f, -_time * 0.8f + Mathf.Pi * 1.5f, 32, gold, 2.6f, true);
+            DrawDiamond(c, r * 0.44f, 0f, gold);
+            DrawCircle(c, r * 0.16f, Colors.White);
+        }
+
+        private void DrawOverclockEmblem(Vector2 c, float r, OverclockProtocolKind kind)
+        {
+            Color col = kind switch
+            {
+                OverclockProtocolKind.Vitality => new Color(1.0f, 0.34f, 0.58f),
+                OverclockProtocolKind.Arsenal => new Color(1.0f, 0.58f, 0.22f),
+                OverclockProtocolKind.Aegis => new Color(0.32f, 1.0f, 0.78f),
+                _ => new Color(1.0f, 0.88f, 0.30f)
+            };
+            float pulse = 1f + 0.08f * MathF.Sin(_time * 6f);
+            BioVisualCraft.DrawSoftRing(this, c, r * 1.38f * pulse, new Color(col.R, col.G, col.B, 0.82f));
+            DrawHex(c, r * 0.82f, _time * 0.5f, new Color(col.R * 0.3f, col.G * 0.3f, col.B * 0.3f, 0.9f), col);
+            DrawDiamond(c, r * 0.46f * pulse, -_time * 1.2f, Colors.White);
+        }
+
         private void DrawHex(Vector2 center, float radius, float rot, Color fill, Color stroke)
         {
             var pts = new Vector2[6];
@@ -485,6 +598,12 @@ namespace ImmuneVector.UI
             MutationId.BioDecoy        => new Color(0.32f, 1.0f, 0.88f),
             MutationId.ReaperEdge      => new Color(1.0f, 0.32f, 0.48f),
             MutationId.StaticWeb       => new Color(0.45f, 0.94f, 1.0f),
+            MutationId.BackfireFuse    => new Color(1.0f, 0.28f, 0.36f),
+            MutationId.NanoSwarm       => new Color(0.32f, 0.98f, 0.86f),
+            MutationId.ThermalSurge    => new Color(1.0f, 0.50f, 0.16f),
+            MutationId.AdaptivePlating => new Color(0.38f, 1.0f, 0.74f),
+            MutationId.PulseNova       => new Color(0.42f, 0.94f, 1.0f),
+            MutationId.BountyGenome    => new Color(1.0f, 0.86f, 0.28f),
             _ => new Color(0.42f, 0.96f, 1.0f)
         };
     }

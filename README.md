@@ -1,4 +1,4 @@
-# Immune Vector `v0.10.2` — *Bioluminescent Roguelike Microscopic Volfied*
+# Immune Vector `v0.11.0` — *Bioluminescent Roguelike Microscopic Volfied*
 
 By **Wonky Wolf Games** — built in **Godot 4.7.2 (.NET 8 / C#)** for **PC, Controller/Handheld, and Phone Touch**.
 
@@ -6,8 +6,11 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 ---
 
-## Key Features (`v0.10.2` — Solid Always-On Collisions, Red Trail-Chase & Calm Touch)
+## Key Features (`v0.11.0` — Endless Evolution, 12 Virus Species & Zero-Plateau Escalation)
 
+- **4 New Virus Species (12 Total, 22 Hand-Painted Sprites):** Added **Siphon Leech** (`LeechDrainer` — siphons shield & boosts red chase), **Gravity Maw** (`VortexMaw` — pulls viruses/bolts then fires radial bursts), **Scarab Slicer** (`TrailStalker` — steers into active trail for supercharged `1.22×` red chase), and **Mirror Prism** (`PrismWeaver` — links nearby viruses with live laser tripwires)!
+- **24 Mutations (Lv.1–Lv.3 Ranks), 11 Apex Splices & Infinite Endless Overclocks:** Added 6 new mutations (*Backfire Fuse*, *Nano Swarm*, *Thermal Surge*, *Adaptive Plating*, *Pulse Nova*, *Bounty Genome*), 4 new Apex Splices (*Phantom Cauterize*, *Swarm Singularity*, *Solar Scalpel*, *Bastion Core*), multi-rank `LV.2` / `LV.3` upgrades (72 total mutation picks!), and infinite stackable **Endless Overclock Protocols** (*Velocity*, *Vitality*, *Arsenal*, *Aegis*) so the post-level draft NEVER runs out!
+- **Zero-Plateau Endless Escalation:** Continuous logarithmic difficulty climb beyond Stage 8 (up to `2.15×`), **9 Stage Mutators** with **Dual Mutators** from Stage 13+, **4-boss Cycle 3+ climaxes**, dual mid-slide reinforcement waves, scaling clear targets (`80% → 86%`), and **`APEX OVERDRIVE`** at `70%` clearance on Stage 8+!
 - **Solid, Always-On Sprite-Matched Collisions:** Eliminated telegraph/stun/Cryo-Stasis intangibility, ended perimeter spawn invulnerability the instant you launch a cut, blocked same-frame cut-completion tunneling through enemies, and calibrated per-species hitboxes & circular wall bounces to exact painted sprite dimensions.
 
 - **True Size-Aware Enemy Collisions:** Bosses, all 8 virus species (including golden-crowned Elites and articulated **Necro Worm** body segments!), projectiles, and Wall Phages now collide and bounce circularly using their true visible body sizes rather than tiny center points.
@@ -50,8 +53,8 @@ Pilot a precision **Nanobot Scalpel** across 8 living dark-field microscope slid
 
 - **Play on Windows (Dev):** Run [`run.bat`](run.bat) (or `run.bat editor` to open in Godot 4.7.2).
 - **Run Pure C# Core Unit Tests:** `dotnet run --project Tests/ImmuneVector.Tests.csproj`
-- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.10.2_Win64.zip`.
-- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.10.2.apk`.
-- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.10.2_Web_HTML5.zip`.
+- **Build Standalone Windows Release ZIP (itch.io ready):** Run [`build_windows_release.bat`](build_windows_release.bat) → `dist\ImmuneVector_v0.11.0_Win64.zip`.
+- **Build Android APK (ARM64 sideload release):** Run [`build_android_apk.bat`](build_android_apk.bat) → `dist\ImmuneVector_v0.11.0.apk`.
+- **Build WebAssembly HTML5 Release ZIP (itch.io browser playable):** Run [`build_web_release.bat`](build_web_release.bat) → `dist\ImmuneVector_v0.11.0_Web_HTML5.zip`.
 - **Build All Platforms (+ optional Google Drive sync):** Run [`build_all_releases.bat`](build_all_releases.bat) (pass `--release` to upload all artifacts to Google Drive).
 - **Push to GitHub:** Run [`push_to_github.bat`](push_to_github.bat).

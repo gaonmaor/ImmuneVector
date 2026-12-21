@@ -38,7 +38,7 @@ namespace ImmuneVector.Tests
             Run("Starts with 5 lives, VitalCell renews lives or grants bonus, no auto-refill at 4 HP", TestFiveLivesAndVitalCellRenewal);
             Run("Opening levels start easy and ramp difficulty smoothly", TestGradualDifficultyCurve);
             Run("Health strictly persists across levels without resetting to 5", TestHealthPersistsAcrossLevelsWithoutReset);
-            Run("New Mutations (18) & Apex Splices (7) trigger properly", TestNewMutationsAndApexSplices);
+            Run("Mutations (24) & Apex Splices (11) trigger properly", TestNewMutationsAndApexSplices);
             Run("New Virus Species (CarapaceCoccus, PhaseLancer, BroodCarrier) behave cleanly", TestNewVirusSpeciesBehaviors);
             Run("Stage 7 Hepatic (BileTide) & Stage 8 Renal (OsmoticZones) bosses and hazards work", TestHepaticAndRenalSectorsAndBosses);
             Run("Progressive escalation Ladder & Cycle 2+ Mutators stay fair and bounded", TestProgressiveEscalationAndCycle2Mutators);
@@ -51,6 +51,9 @@ namespace ImmuneVector.Tests
             Run("TouchSteerFilter suppresses small jitters, diagonal wobble, and curved thumb drift", TestTouchSteerFilterDesensitized);
             Run("Enemy collision and wall bounce account for true enemy sizes & worm segments", TestSizeAwareEnemyCollision);
             Run("No ghosting during telegraph, stun, Cryo-Stasis, fresh dive, or same-frame tunneling", TestNoGhostingDuringTelegraphStunCryoOrFreshDive);
+            Run("New v0.11.0 virus species (Siphon Leech, Gravity Maw, Scarab Slicer, Mirror Prism) work", TestNewV011VirusSpeciesBehaviors);
+            Run("Multi-rank mutations (Lv.1-3), 4 new Apex Splices & Endless Overclocks never run out", TestMultiRankMutationsNewSplicesAndEndlessOverclock);
+            Run("Zero-plateau endless escalation, Dual Mutators, 4-boss Cycle 3 & Apex Overdrive", TestEndlessEscalationDualMutatorsAndApexOverdrive);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -928,8 +931,8 @@ namespace ImmuneVector.Tests
 
         private static void TestNewMutationsAndApexSplices()
         {
-            Assert(RoguelikeCatalog.MutationCount == 18, "Must have 18 Mutations");
-            Assert(RoguelikeCatalog.ApexSpliceCount == 7, "Must have 7 Apex Splices");
+            Assert(RoguelikeCatalog.MutationCount == 24, "Must have 24 Mutations");
+            Assert(RoguelikeCatalog.ApexSpliceCount == 11, "Must have 11 Apex Splices");
             Assert(RoguelikeCatalog.MythicCoreCount == 4, "Must have 4 Mythic Cores");
 
             var sim = new GameSimulation(new GameConfig { GridWidth = 32, GridHeight = 32 }, seed: 402);
@@ -1052,10 +1055,13 @@ namespace ImmuneVector.Tests
                 prev = bp.DifficultyScale;
             }
             var s9 = StageDirector.BuildBlueprint(9);
-            var s20 = StageDirector.BuildBlueprint(20);
+            var s16 = StageDirector.BuildBlueprint(16);
+            var s24 = StageDirector.BuildBlueprint(24);
             Assert(s9.Cycle == 2 && s9.Mutator != StageMutator.None, "Stage 9 must enter Cycle 2 with a StageMutator");
-            Assert(s20.DifficultyScale <= 1.52f && s20.BossRoster.Count <= 3 && s20.PhageCount <= 4,
-                "High-cycle difficulty must remain fairly bounded");
+            Assert(s16.DifficultyScale > s9.DifficultyScale && s24.DifficultyScale > s16.DifficultyScale,
+                "Endless escalation must keep climbing continuously beyond Stage 9 (no early plateau)");
+            Assert(s24.DifficultyScale <= 2.15f && s24.BossRoster.Count <= 4 && s24.PhageCount <= 6,
+                "High-cycle difficulty must stay fairly bounded within render slot caps");
         }
 
         private static void TestAegisReactorMythicCore()
@@ -1463,6 +1469,156 @@ namespace ImmuneVector.Tests
             wallGuard.Velocity = new Vec2(0f, 0f);
             sim.Update(0.05f, new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true });
             Assert(sim.IsInHitFreeze, "Cutting straight through a virus into a safe wall must NOT tunnel past the virus");
+        }
+
+        private static void TestNewV011VirusSpeciesBehaviors()
+        {
+            var cfg = new GameConfig { GridWidth = 48, GridHeight = 40 };
+            var sim = new GameSimulation(cfg, seed: 1101);
+            sim.StartNewRun();
+            sim.Phages.Clear();
+            sim.Viruses.Clear();
+            sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(38f, 10f);
+            sim.Boss.Velocity = new Vec2(0f, 0f);
+
+            // 1) LeechDrainer siphons player shield while cutting within 20 cells
+            var leech = sim.SpawnVirus(VirusKind.LeechDrainer, new Vec2(24f, 30f));
+            leech.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 6; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            sim.Update(0.02f, new InputSnapshot());
+            Assert(leech.IsSiphoning, "LeechDrainer within 20 cells of cutting player must siphon");
+
+            // 2) VortexMaw enters GravityPulseTimer after telegraph
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(38f, 10f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            var maw = sim.SpawnVirus(VirusKind.VortexMaw, new Vec2(20f, 20f));
+            maw.ActionTimer = 0.05f;
+            bool sawPulse = false;
+            for (int i = 0; i < 40; i++)
+            {
+                sim.Update(0.04f, new InputSnapshot());
+                if (maw.GravityPulseTimer > 0f) { sawPulse = true; break; }
+            }
+            Assert(sawPulse, "VortexMaw must activate GravityPulseTimer after telegraph");
+
+            // 3) TrailStalker ignites faster 1.22x Red Trail-Chase than baseline SporeMite
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(38f, 10f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 16; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+            var mid = sim.Player.TrailCells[sim.Player.TrailCells.Count / 2];
+            var stalker = sim.SpawnVirus(VirusKind.TrailStalker, new Vec2(mid.X + 0.5f, mid.Y + 0.5f));
+            stalker.Velocity = new Vec2(0f, 0f);
+            sim.Update(0.016f, new InputSnapshot());
+            Assert(sim.TrailChase.Active && sim.TrailChase.KillerName == "SCARAB SLICER",
+                $"TrailStalker must ignite Red Trail-Chase naming SCARAB SLICER, got {sim.TrailChase.KillerName}");
+            float stalkerChaseSpeed = sim.TrailChase.SpeedCellsPerSec;
+            float baseStage1Speed = sim.Config.CutSpeedCellsPerSec * 1.22f;
+            Assert(stalkerChaseSpeed > baseStage1Speed * 1.15f,
+                $"TrailStalker chase speed ({stalkerChaseSpeed:F1}) must exceed baseline ({baseStage1Speed:F1})");
+
+            // 4) PrismWeaver telegraphs and spawns a live tripwire linking to a nearby virus
+            sim.SetupStage(1, resetRun: true);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            sim.Boss.Position = new Vec2(38f, 10f); sim.Boss.Velocity = new Vec2(0f, 0f);
+            var prism = sim.SpawnVirus(VirusKind.PrismWeaver, new Vec2(16f, 20f));
+            prism.Velocity = new Vec2(0f, 0f);
+            prism.ActionTimer = 0.05f;
+            var partner = sim.SpawnVirus(VirusKind.SporeMite, new Vec2(28f, 20f));
+            partner.Velocity = new Vec2(0f, 0f);
+            for (int i = 0; i < 50 && sim.Tripwires.Count == 0; i++)
+                sim.Update(0.04f, new InputSnapshot());
+            Assert(sim.Tripwires.Count >= 1, "PrismWeaver must link nearby viruses with a live tripwire");
+        }
+
+        private static void TestMultiRankMutationsNewSplicesAndEndlessOverclock()
+        {
+            var sim = new GameSimulation(new GameConfig { GridWidth = 36, GridHeight = 36 }, seed: 1102);
+            sim.StartNewRun();
+
+            // Verify all 4 new Apex Splices awaken from their mutation pairs!
+            Assert(sim.GrantMutationDirectly(MutationId.BioDecoy) == null &&
+                   sim.GrantMutationDirectly(MutationId.BackfireFuse) == ApexSpliceId.PhantomCauterize,
+                "BioDecoy + BackfireFuse must awaken PhantomCauterize");
+            Assert(sim.GrantMutationDirectly(MutationId.BioMagnet) == null &&
+                   sim.GrantMutationDirectly(MutationId.NanoSwarm) == ApexSpliceId.SwarmSingularity,
+                "BioMagnet + NanoSwarm must awaken SwarmSingularity");
+            Assert(sim.GrantMutationDirectly(MutationId.ReaperEdge) == null &&
+                   sim.GrantMutationDirectly(MutationId.ThermalSurge) == ApexSpliceId.SolarScalpel,
+                "ReaperEdge + ThermalSurge must awaken SolarScalpel");
+            Assert(sim.GrantMutationDirectly(MutationId.StaticWeb) == null &&
+                   sim.GrantMutationDirectly(MutationId.AdaptivePlating) == ApexSpliceId.BastionCore,
+                "StaticWeb + AdaptivePlating must awaken BastionCore");
+            Assert(sim.RunMaxLives == 6, "AdaptivePlating must grant +1 Max HP");
+
+            // Upgrade every single one of the 24 mutations to MAX RANK (Lv.3)
+            for (int i = 0; i < RoguelikeCatalog.MutationCount; i++)
+            {
+                var id = (MutationId)i;
+                while (sim.GetMutationRank(id) < RoguelikeCatalog.MaxMutationRank)
+                    sim.GrantMutationDirectly(id);
+            }
+
+            // Even with all 24 mutations at Lv.3, BeginMutationDraft must NEVER run dry!
+            sim.BeginMutationDraft();
+            Assert(sim.Phase == SimPhase.MutationDraft && sim.PendingDraftOptions.Count == 3,
+                "Draft must always provide 3 Endless Overclock Protocols once all mutations are maxed");
+            Assert(sim.PendingDraftOptions[0].OverclockKind != OverclockProtocolKind.None,
+                "Maxed draft cards must be Endless Overclock Protocols");
+
+            int ocMaxHpBefore = sim.RunMaxLives;
+            int velBefore = sim.OverclockVelocity;
+            int arsBefore = sim.OverclockArsenal;
+            int aegBefore = sim.OverclockAegis;
+            sim.PickMutation(0);
+            Assert(sim.RunMaxLives > ocMaxHpBefore || sim.OverclockVelocity > velBefore ||
+                   sim.OverclockArsenal > arsBefore || sim.OverclockAegis > aegBefore,
+                "Picking an Endless Overclock Protocol must apply a permanent stackable bonus");
+
+            // Checkpoint save & restore must preserve MutationRanks and Overclock stacks!
+            var snap = sim.ExportSession();
+            var restored = new GameSimulation(new GameConfig { GridWidth = 36, GridHeight = 36 });
+            restored.RestoreSession(snap);
+            Assert(restored.GetMutationRank(MutationId.BackfireFuse) == 3, "RestoreSession must preserve Lv.3 mutation rank");
+            Assert(restored.OverclockVelocity == sim.OverclockVelocity &&
+                   restored.OverclockArsenal == sim.OverclockArsenal &&
+                   restored.OverclockAegis == sim.OverclockAegis,
+                "RestoreSession must preserve Endless Overclock stacks");
+        }
+
+        private static void TestEndlessEscalationDualMutatorsAndApexOverdrive()
+        {
+            var s13 = StageDirector.BuildBlueprint(13);
+            Assert(s13.Mutator != StageMutator.None && s13.SecondaryMutator != StageMutator.None && s13.Mutator != s13.SecondaryMutator,
+                $"Stage 13 must roll 2 distinct Dual Mutators, got {s13.Mutator} + {s13.SecondaryMutator}");
+
+            var s22 = StageDirector.BuildBlueprint(22); // Cycle 3 Marrow Citadel (biome 5)
+            Assert(s22.Cycle == 3 && s22.BossRoster.Count == 4,
+                $"Stage 22 (Cycle 3 Marrow Citadel) must spawn 4 bosses, got {s22.BossRoster.Count}");
+            Assert(s22.MidWaveCount == 2 && s22.ClearTargetPercent >= 82f,
+                $"Stage 22 must have 2 mid-slide waves and >=82% clear target, got waves={s22.MidWaveCount}, target={s22.ClearTargetPercent}");
+
+            // Trigger Apex Overdrive on Stage 8 at >=70% clearance
+            var sim = new GameSimulation(new GameConfig { GridWidth = 80, GridHeight = 40 }, seed: 1103);
+            sim.StartNewRun();
+            sim.SetupStage(8, resetRun: false);
+            sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear();
+            for (int b = 0; b < sim.Bosses.Count; b++)
+            {
+                sim.Bosses[b].Position = new Vec2(72f, 12f + b * 8f);
+                sim.Bosses[b].Velocity = new Vec2(0f, 0f);
+            }
+            for (int i = 0; i < 100 && sim.Player.GridPos.X < 58; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Right });
+            for (int i = 0; i < 120 && sim.Board.ClearedPercent < 70f; i++)
+                sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true });
+            sim.Update(0.02f, new InputSnapshot());
+            Assert(sim.Board.ClearedPercent >= 70f && sim.IsApexOverdriveActive,
+                $"Stage 8 >=70% clearance must trigger Apex Overdrive (cleared={sim.Board.ClearedPercent:0.1}%, active={sim.IsApexOverdriveActive})");
         }
     }
 }

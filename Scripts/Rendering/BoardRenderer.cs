@@ -1463,12 +1463,15 @@ namespace ImmuneVector.Rendering
 
             float cx = box.Position.X + bw * 0.5f;
             DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.28f), bp.SectorTitle, Math.Clamp((int)(unit * 2.5f), 16, 24), new Color(0.45f, 0.98f, 1.0f, alpha));
-            string subLine = bp.Mutator != StageMutator.None
-                ? $"BOSS: {bp.BossBannerSummary()}  |  {bp.GimmickTitle}  |  {bp.MutatorTitle}"
+            string mutLabel = bp.CombinedMutatorLabel();
+            string subLine = !string.IsNullOrEmpty(mutLabel)
+                ? $"BOSS: {bp.BossBannerSummary()}  |  {bp.GimmickTitle}  |  {mutLabel}"
                 : $"BOSS: {bp.BossBannerSummary()}  |  {bp.GimmickTitle}";
-            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.56f), subLine, Math.Clamp((int)(unit * 1.55f), 11, 15), new Color(1.0f, 0.88f, 0.38f, alpha));
-            string hintLine = bp.Mutator != StageMutator.None ? $"{bp.GimmickHint} [{bp.MutatorHint}]" : bp.GimmickHint;
-            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.82f), hintLine, Math.Clamp((int)(unit * 1.35f), 10, 14), new Color(0.88f, 0.95f, 1.0f, alpha * 0.92f));
+            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.56f), subLine, Math.Clamp((int)(unit * 1.48f), 10, 15), new Color(1.0f, 0.88f, 0.38f, alpha));
+            string hintLine = !string.IsNullOrEmpty(bp.SecondaryMutatorHint)
+                ? $"{bp.GimmickHint} [{bp.MutatorHint} | {bp.SecondaryMutatorHint}]"
+                : (bp.Mutator != StageMutator.None ? $"{bp.GimmickHint} [{bp.MutatorHint}]" : bp.GimmickHint);
+            DrawCenteredText(ci, new Vector2(cx, box.Position.Y + bh * 0.82f), hintLine, Math.Clamp((int)(unit * 1.30f), 10, 14), new Color(0.88f, 0.95f, 1.0f, alpha * 0.92f));
         }
 
         private void DrawKillSpotlight(CanvasItem ci, Rect2 frameRect, KillInfo kill, float unit, Func<Vec2, Vector2> toScreen)
@@ -1543,6 +1546,10 @@ namespace ImmuneVector.Rendering
                     VirusKind.CarapaceCoccus => new Color(0.32f, 0.92f, 1.0f),
                     VirusKind.PhaseLancer    => new Color(0.84f, 0.36f, 1.0f),
                     VirusKind.BroodCarrier   => new Color(1.0f, 0.56f, 0.26f),
+                    VirusKind.LeechDrainer   => new Color(0.96f, 0.22f, 0.78f),
+                    VirusKind.VortexMaw      => new Color(0.28f, 0.84f, 1.0f),
+                    VirusKind.TrailStalker   => new Color(1.0f, 0.36f, 0.14f),
+                    VirusKind.PrismWeaver    => new Color(0.86f, 0.44f, 1.0f),
                     _ => new Color(0.95f, 0.4f, 0.8f)
                 };
 
@@ -1588,6 +1595,35 @@ namespace ImmuneVector.Rendering
             {
                 BioVisualCraft.DrawSoftRing(this, pos, r * 2.25f, new Color(1.0f, 0.48f, 0.68f, 0.92f));
             }
+            else if (v.Kind == VirusKind.LeechDrainer && v.IsSiphoning)
+            {
+                Vector2 pp = toScreen(_sim.Player.VisualPos);
+                float blink = 0.65f + 0.35f * MathF.Sin(_timeSec * 22f);
+                DrawLine(pos, pp, new Color(0.98f, 0.22f, 0.74f, 0.36f * blink), MathF.Max(5f, unit * 1.3f), true);
+                DrawLine(pos, pp, new Color(1.0f, 0.78f, 0.94f, 0.86f * blink), 1.8f, true);
+            }
+            else if (v.Kind == VirusKind.VortexMaw && (v.TelegraphTimer > 0f || v.GravityPulseTimer > 0f))
+            {
+                bool active = v.GravityPulseTimer > 0f;
+                float ringR = active ? unit * (14f + 4f * MathF.Sin(_timeSec * 10f)) : unit * (20f * Math.Clamp(v.TelegraphTimer / 0.95f, 0.2f, 1f));
+                Color vc = active ? new Color(0.32f, 0.92f, 1.0f, 0.55f) : new Color(0.54f, 0.64f, 1.0f, 0.72f);
+                DrawArc(pos, ringR, _timeSec * 4.5f, _timeSec * 4.5f + Mathf.Pi * 1.5f, 36, vc, 2.4f, true);
+                DrawArc(pos, ringR * 0.65f, -_timeSec * 6.0f, -_timeSec * 6.0f + Mathf.Pi * 1.3f, 28, new Color(vc.R, vc.G, vc.B, vc.A * 0.85f), 2.0f, true);
+            }
+            else if (v.Kind == VirusKind.TrailStalker && _sim.Player.IsCutting && _sim.Player.TrailCells.Count > 0)
+            {
+                var midCell = _sim.Player.TrailCells[_sim.Player.TrailCells.Count / 2];
+                Vector2 target = toScreen(new Vec2(midCell.X + 0.5f, midCell.Y + 0.5f));
+                Vector2 aimDir = (target - pos).Normalized();
+                DrawLine(pos, pos + aimDir * (r * 2.2f), new Color(1.0f, 0.34f, 0.14f, 0.68f), 2.2f, true);
+            }
+            else if (v.Kind == VirusKind.PrismWeaver && (v.TelegraphTimer > 0f || v.LinkVisualTimer > 0f))
+            {
+                Vector2 lt = toScreen(v.LinkTargetPos);
+                float blink = 0.55f + 0.45f * MathF.Sin(_timeSec * 24f);
+                DrawLine(pos, lt, new Color(0.92f, 0.42f, 1.0f, 0.78f * blink), 2.2f, true);
+                DrawCircle(lt, unit * 1.3f, new Color(0.45f, 0.96f, 1.0f, 0.85f * blink));
+            }
 
             // Articulated trailing glowing worm segments behind painted Necro Worm head!
             if (v.Kind == VirusKind.NecroCreeper && v.BodySegments.Count > 1)
@@ -1618,6 +1654,10 @@ namespace ImmuneVector.Rendering
                     VirusKind.MitosisBlob    => v.WobblePhase * 0.20f,
                     VirusKind.CarapaceCoccus => v.WobblePhase * 0.16f,
                     VirusKind.BroodCarrier   => -v.WobblePhase * 0.10f,
+                    VirusKind.LeechDrainer   => velAng,
+                    VirusKind.VortexMaw      => _timeSec * (v.GravityPulseTimer > 0f ? 4.2f : 1.2f),
+                    VirusKind.TrailStalker   => velAng,
+                    VirusKind.PrismWeaver    => -v.WobblePhase * 0.25f,
                     _ => 0f
                 };
 
@@ -1631,6 +1671,10 @@ namespace ImmuneVector.Rendering
                     VirusKind.CarapaceCoccus => 3.35f,
                     VirusKind.PhaseLancer    => 3.85f,
                     VirusKind.BroodCarrier   => 3.25f * (v.TelegraphTimer > 0f ? 1.14f : 1.0f),
+                    VirusKind.LeechDrainer   => 3.45f,
+                    VirusKind.VortexMaw      => 3.40f * (v.GravityPulseTimer > 0f ? 1.12f : 1.0f),
+                    VirusKind.TrailStalker   => 3.35f,
+                    VirusKind.PrismWeaver    => 3.35f * (v.TelegraphTimer > 0f ? 1.12f : 1.0f),
                     _ => 3.3f
                 };
 
