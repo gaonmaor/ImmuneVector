@@ -20,6 +20,7 @@ namespace ImmuneVector.Rendering
         public Vector2 GridPos;
         public string Text = string.Empty;
         public Color Color;
+        public Texture2D? Icon;
         public float Elapsed;
         public float Duration = 1.35f;
     }
@@ -325,6 +326,20 @@ namespace ImmuneVector.Rendering
                     break;
 
                 case "mythic_core":
+                    _shakeIntensity = MathF.Max(_shakeIntensity, 12.0f);
+                    _screenFlashAlpha = 0.30f;
+                    _screenFlashColor = new Color(1.0f, 0.88f, 0.34f);
+                    _shockwaves.Add(new ShockwaveEffect
+                    {
+                        GridCenter = gp,
+                        Duration = 0.85f,
+                        MaxRadiusCells = 62f,
+                        Color = new Color(1.0f, 0.90f, 0.38f, 0.98f)
+                    });
+                    SpawnBurst(gp, 42, new Color(1.0f, 0.90f, 0.40f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.95f, 0.50f), BioSpriteVault.IconMythicCore);
+                    break;
+
                 case "twin_sever":
                     _shakeIntensity = MathF.Max(_shakeIntensity, 12.0f);
                     _screenFlashAlpha = 0.30f;
@@ -401,7 +416,7 @@ namespace ImmuneVector.Rendering
                         Color = new Color(0.36f, 1.0f, 0.82f, 0.98f)
                     });
                     SpawnBurst(gp, 36, new Color(0.42f, 1.0f, 0.84f));
-                    AddCallout(gp, ev.Label, new Color(0.58f, 1.0f, 0.88f));
+                    AddCallout(gp, ev.Label, new Color(0.58f, 1.0f, 0.88f), BioSpriteVault.IconLysosomeBomb);
                     break;
 
                 case "bionode_pickup":
@@ -414,7 +429,10 @@ namespace ImmuneVector.Rendering
                         Color = new Color(0.42f, 0.96f, 1.0f, 0.92f)
                     });
                     SpawnBurst(gp, 20, new Color(0.45f, 0.96f, 1.0f));
-                    AddCallout(gp, ev.Label, new Color(0.55f, 0.98f, 1.0f));
+                    Texture2D? nodeIcon = ev.Value >= 1f
+                        ? BioSpriteVault.ForBioNode((BioNodeType)((int)ev.Value - 1))
+                        : (ev.Label.Contains("IMMORTAL", StringComparison.OrdinalIgnoreCase) ? BioSpriteVault.IconClotShield : null);
+                    AddCallout(gp, ev.Label, new Color(0.55f, 0.98f, 1.0f), nodeIcon);
                     break;
 
                 case "life_up":
@@ -427,7 +445,7 @@ namespace ImmuneVector.Rendering
                         Color = new Color(1.0f, 0.34f, 0.58f, 0.95f)
                     });
                     SpawnBurst(gp, 24, new Color(1.0f, 0.52f, 0.68f));
-                    AddCallout(gp, ev.Label, new Color(1.0f, 0.88f, 0.92f));
+                    AddCallout(gp, ev.Label, new Color(1.0f, 0.88f, 0.92f), BioSpriteVault.IconVitalHeart);
                     break;
 
                 case "cut_cancel":
@@ -994,12 +1012,12 @@ namespace ImmuneVector.Rendering
                 DrawCircle(tp, tr * 0.42f, Colors.White);
             }
 
-            // Bio-Nodes (all 6 Volfied power-up blocks)
+            // Bio-Nodes (all 7 Volfied power-up blocks with crisp Nano Banana bioluminescent icons!)
             foreach (var node in _sim.BioNodes)
             {
                 Vector2 pos = ToScreen(node.Position);
-                float pulse = 1.0f + 0.12f * MathF.Sin(node.PulsePhase);
-                float r = unit * 2.55f * pulse;
+                float pulse = 1.0f + 0.11f * MathF.Sin(node.PulsePhase);
+                float r = unit * 2.95f * pulse;
                 (Color col, string tag) = node.Type switch
                 {
                     BioNodeType.CryoStasis => (new Color(0.32f, 0.94f, 1.0f), "CRYO"),
@@ -1012,18 +1030,21 @@ namespace ImmuneVector.Rendering
                     _ => (Colors.White, "NODE")
                 };
 
-                BioVisualCraft.DrawDropShadow(this, pos, r * 1.15f, 0.45f);
-                BioVisualCraft.DrawSoftGlow(this, pos, r * 2.25f, new Color(col.R, col.G, col.B, 0.34f));
-                BioVisualCraft.DrawSoftRing(this, pos, r * 1.48f, new Color(col.R, col.G, col.B, 0.62f));
-                DrawHex(pos, r, node.PulsePhase * 0.35f, new Color(col.R * 0.38f, col.G * 0.38f, col.B * 0.45f, 0.88f), col);
-                if (node.Type == BioNodeType.VitalCell)
+                BioVisualCraft.DrawDropShadow(this, pos, r * 1.15f, 0.50f);
+                BioVisualCraft.DrawSoftGlow(this, pos, r * 2.25f, new Color(col.R, col.G, col.B, 0.36f));
+                BioVisualCraft.DrawSoftRing(this, pos, r * 1.44f, new Color(col.R, col.G, col.B, 0.68f));
+                DrawHex(pos, r * 1.04f, node.PulsePhase * 0.28f, new Color(0.02f, 0.04f, 0.09f, 0.82f), col);
+
+                Texture2D? iconTex = BioSpriteVault.ForBioNode(node.Type);
+                if (iconTex != null)
                 {
-                    float cr = r * 0.52f;
-                    Color crossCol = new Color(1.0f, 0.72f, 0.82f, 0.42f);
-                    DrawLine(pos + new Vector2(-cr, 0f), pos + new Vector2(cr, 0f), crossCol, MathF.Max(2.5f, unit * 0.62f), true);
-                    DrawLine(pos + new Vector2(0f, -cr), pos + new Vector2(0f, cr), crossCol, MathF.Max(2.5f, unit * 0.62f), true);
+                    Vector2 bob = new Vector2(0f, MathF.Sin(node.PulsePhase * 1.4f) * unit * 0.25f);
+                    BioVisualCraft.DrawRotatedSprite(this, iconTex, pos + bob, r * 2.25f, 0f, Colors.White);
                 }
-                DrawCenteredText(this, pos, tag, Math.Max(10, (int)(unit * 1.25f)), Colors.White);
+                else
+                {
+                    DrawCenteredText(this, pos, tag, Math.Max(10, (int)(unit * 1.25f)), Colors.White);
+                }
             }
 
             // Active Cutting Filament + launch anchor pin
@@ -1178,11 +1199,18 @@ namespace ImmuneVector.Rendering
                 var mc = _sim.ActiveMythicCore;
                 Vector2 mp = ToScreen(mc.Position);
                 float pulse = 1f + 0.14f * MathF.Sin(mc.PulsePhase);
-                float mr = unit * 3.1f * pulse;
-                DrawCircle(mp, mr * 1.7f, new Color(1.0f, 0.86f, 0.28f, 0.22f));
-                DrawDiamond(mp, mr, mc.PulsePhase * 0.7f, new Color(1.0f, 0.84f, 0.28f));
-                DrawArc(mp, mr * 1.25f, -mc.PulsePhase, -mc.PulsePhase + Mathf.Pi * 1.5f, 28, new Color(0.45f, 0.98f, 1.0f, 0.95f), 2.4f, true);
-                DrawCenteredText(mp + new Vector2(0f, -mr - 12f), "MYTHIC CORE", Math.Max(11, (int)(unit * 1.45f)), new Color(1.0f, 0.94f, 0.45f));
+                float mr = unit * 3.35f * pulse;
+                BioVisualCraft.DrawDropShadow(this, mp, mr * 1.25f, 0.52f);
+                BioVisualCraft.DrawSoftGlow(this, mp, mr * 2.2f, new Color(1.0f, 0.86f, 0.28f, 0.34f));
+                DrawArc(mp, mr * 1.28f, -mc.PulsePhase, -mc.PulsePhase + Mathf.Pi * 1.5f, 28, new Color(0.45f, 0.98f, 1.0f, 0.95f), 2.6f, true);
+                if (BioSpriteVault.IconMythicCore != null)
+                {
+                    BioVisualCraft.DrawRotatedSprite(this, BioSpriteVault.IconMythicCore, mp, mr * 2.45f, 0f, Colors.White);
+                }
+                else
+                {
+                    DrawDiamond(mp, mr, mc.PulsePhase * 0.7f, new Color(1.0f, 0.84f, 0.28f));
+                }
             }
 
             // Myelin Weaver Neural Laser Tripwires!
@@ -1302,14 +1330,30 @@ namespace ImmuneVector.Rendering
                 ci.DrawCircle(sp, MathF.Max(1.2f, pr * 0.55f), new Color(1f, 0.98f, 0.94f, alpha * 0.92f));
             }
 
-            // Floating Callouts with bouncy spring-pop entrance!
+            // Floating Callouts with bouncy spring-pop entrance + optional bonus icon!
             foreach (var co in _callouts)
             {
                 float alpha = Math.Clamp(1.3f - (co.Elapsed / co.Duration), 0f, 1f);
                 float pop = co.Elapsed < 0.14f ? 0.7f + 0.55f * MathF.Sin((co.Elapsed / 0.14f) * MathF.PI * 0.65f) : 1.0f;
                 Color c = new Color(co.Color.R, co.Color.G, co.Color.B, alpha);
                 int sz = Math.Clamp((int)(unit * 2.25f * pop), 14, 28);
-                DrawCenteredText(ci, ToScreenV(co.GridPos), co.Text, sz, c);
+                Vector2 screenPos = ToScreenV(co.GridPos);
+                if (co.Icon != null)
+                {
+                    float iconPx = sz * 1.45f;
+                    float gap = 5f;
+                    Vector2 textSz = _labelFont.GetStringSize(co.Text, HorizontalAlignment.Left, -1, sz);
+                    float totalW = iconPx + gap + textSz.X;
+                    Vector2 iconCenter = screenPos + new Vector2(-totalW * 0.5f + iconPx * 0.5f, -1f);
+                    BioVisualCraft.DrawRotatedSprite(ci, co.Icon, iconCenter, iconPx, 0f, new Color(1f, 1f, 1f, alpha));
+                    Vector2 textPos = screenPos + new Vector2(-totalW * 0.5f + iconPx + gap, textSz.Y * 0.32f);
+                    ci.DrawStringOutline(_labelFont, textPos + new Vector2(0f, 1.5f), co.Text, HorizontalAlignment.Left, -1, sz, 4, new Color(0.01f, 0.02f, 0.05f, alpha * 0.88f));
+                    ci.DrawString(_labelFont, textPos, co.Text, HorizontalAlignment.Left, -1, sz, c);
+                }
+                else
+                {
+                    DrawCenteredText(ci, screenPos, co.Text, sz, c);
+                }
             }
 
             // Dramatic Kill-Spotlight Overlay during HitFreeze!
@@ -1885,10 +1929,10 @@ namespace ImmuneVector.Rendering
             }
         }
 
-        private void AddCallout(Vector2 pos, string text, Color color)
+        private void AddCallout(Vector2 pos, string text, Color color, Texture2D? icon = null)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
-            _callouts.Add(new FloatingCallout { GridPos = pos, Text = text, Color = color });
+            _callouts.Add(new FloatingCallout { GridPos = pos, Text = text, Color = color, Icon = icon });
         }
     }
 }

@@ -28,7 +28,7 @@ namespace ImmuneVector
 
     public partial class Main : Node2D
     {
-        public const string GameVersion = "v0.11.0";
+        public const string GameVersion = "v0.12.0";
         public const string StudioName = "Wonky Wolf Games";
         private static bool IsWeb => OperatingSystem.IsBrowser() || OS.HasFeature("web");
         private static bool IsMobile => OperatingSystem.IsAndroid() || OS.HasFeature("mobile");
@@ -63,6 +63,20 @@ namespace ImmuneVector
         private Label _lblLives = null!;
         private Label _lblShield = null!;
         private Label _lblClot = null!;
+        private TextureRect _icoLives = null!;
+        private TextureRect _icoShield = null!;
+        private TextureRect _icoClot = null!;
+        private HBoxContainer _buffIconRow = null!;
+        private HBoxContainer _chipCryo = null!;
+        private Label _lblChipCryo = null!;
+        private HBoxContainer _chipLaser = null!;
+        private Label _lblChipLaser = null!;
+        private HBoxContainer _chipHyper = null!;
+        private Label _lblChipHyper = null!;
+        private HBoxContainer _chipAegis = null!;
+        private Label _lblChipAegis = null!;
+        private HBoxContainer _chipMythic = null!;
+        private Label _lblChipMythic = null!;
         private Label _lblBuffs = null!;
         private Label _lblPrompt = null!;
         private Button _btnFullscreen = null!;
@@ -174,6 +188,9 @@ namespace ImmuneVector
         private readonly Queue<(string Mode, string Path)> _captureQueue = new Queue<(string, string)>();
         private int _captureWaitFrames;
         private string _activeCapturePath = string.Empty;
+        private bool _trailerMode;
+        private float _trailerTime;
+        private int _trailerStageIdx = -1;
 
         public override void _Ready()
         {
@@ -237,6 +254,14 @@ namespace ImmuneVector
                     _captureQueue.Enqueue(("hepatic", $"{outDir}/07_stage7_hepatic.png"));
                     _captureQueue.Enqueue(("renal", $"{outDir}/08_stage8_renal.png"));
                     _captureQueue.Enqueue(("leaderboard", $"{outDir}/09_leaderboard.png"));
+                    _captureQueue.Enqueue(("guide", $"{outDir}/10_field_guide_icons.png"));
+                }
+                else if (args[i] == "--capture-trailer")
+                {
+                    skipSplash = true;
+                    _trailerMode = true;
+                    _trailerTime = 0f;
+                    _trailerStageIdx = -1;
                 }
                 else if (args[i] == "--capture-preview" && i + 1 < args.Length)
                 {
@@ -253,6 +278,12 @@ namespace ImmuneVector
             if (_captureQueue.Count > 0)
             {
                 BeginNextCapture();
+            }
+            else if (_trailerMode)
+            {
+                _splash.Skip();
+                StartNewGame();
+                SeedShowcaseBioNodes();
             }
             else
 #endif
@@ -392,6 +423,11 @@ namespace ImmuneVector
             UpdateAchievementToast(dt);
 
 #if DEBUG
+            if (_trailerMode)
+            {
+                TickTrailerChoreography(dt);
+                return;
+            }
             if (_captureWaitFrames > 0)
             {
                 _renderer.TickVisuals(0.016f);
@@ -600,6 +636,11 @@ namespace ImmuneVector
             {
                 _splash.Skip();
                 StartNewGame();
+                SeedShowcaseBioNodes();
+                _sim.GrantCryoStasis(4.2f);
+                _sim.Player.GrantHyperScalpel(6.0f);
+                _sim.Player.GrantAntibodyLaser(8.0f);
+                _sim.Player.GrantClotAegis();
                 for (int s = 0; s < 35; s++)
                     _sim.Update(0.03f, new InputSnapshot { MoveDir = CardinalDir.Right });
                 for (int s = 0; s < 26; s++)
@@ -687,6 +728,15 @@ namespace ImmuneVector
                 _leaderboardShowDaily = false;
                 _lastSubmittedRank = 0;
                 _modalPage = ModalSubPage.Leaderboard;
+                SyncModalForPhase(SimPhase.Title);
+                _captureWaitFrames = 4;
+            }
+            else if (mode == "guide")
+            {
+                _splash.Skip();
+                _sim.SetupStage(1, resetRun: true);
+                _renderer.ApplySectorPalette(1);
+                _modalPage = ModalSubPage.FieldGuide;
                 SyncModalForPhase(SimPhase.Title);
                 _captureWaitFrames = 4;
             }
@@ -1344,32 +1394,62 @@ namespace ImmuneVector
 
             _lblScore.Text = $"{_sim.Score:N0}   ENZ {_sim.Enzymes}";
 
-            _lblLives.Text = $"HP {_sim.Lives}/{_sim.RunMaxLives}";
+            _lblLives.Text = $"{_sim.Lives}/{_sim.RunMaxLives}";
 
             int shieldPct = (int)MathF.Round(_sim.Player.Shield);
             if (_sim.IsPerimeterSafe)
             {
-                _lblShield.Text = "EDGE SAFE";
+                _lblShield.Text = "SAFE";
                 _lblShield.AddThemeColorOverride("font_color", new Color(0.32f, 1.0f, 0.78f));
+                _icoShield.Modulate = new Color(0.55f, 1.0f, 0.85f);
             }
             else
             {
-                _lblShield.Text = $"SHD {shieldPct}%";
+                _lblShield.Text = $"{shieldPct}%";
+                bool low = shieldPct <= 25;
                 _lblShield.AddThemeColorOverride("font_color",
-                    shieldPct <= 25 ? new Color(1.0f, 0.36f, 0.42f) : new Color(0.38f, 0.95f, 1.0f));
+                    low ? new Color(1.0f, 0.36f, 0.42f) : new Color(0.38f, 0.95f, 1.0f));
+                _icoShield.Modulate = low ? new Color(1.0f, 0.40f, 0.45f) : new Color(0.65f, 0.95f, 1.0f);
             }
 
             bool clotReady = _sim.Player.ClotPulseCooldownTimer <= 0.05f;
             _lblClot.Text = _sim.Player.ClotPulseTimer > 0f
-                ? "CLOT ON"
-                : clotReady ? "CLOT RDY" : $"CLOT {_sim.Player.ClotPulseCooldownTimer:0}s";
+                ? "ON"
+                : clotReady ? "RDY" : $"{_sim.Player.ClotPulseCooldownTimer:0}s";
             _lblClot.AddThemeColorOverride("font_color",
                 clotReady || _sim.Player.ClotPulseTimer > 0f
                     ? new Color(0.32f, 1.0f, 0.78f)
                     : new Color(0.60f, 0.68f, 0.75f));
+            _icoClot.Modulate = clotReady || _sim.Player.ClotPulseTimer > 0f
+                ? Colors.White
+                : new Color(0.55f, 0.62f, 0.68f, 0.65f);
+
+            // Active timed bonus icon chips (zero allocation, high-contrast mobile clarity!)
+            bool anyIconChip = false;
+            bool showCryo = _sim.IsCryoFrozen;
+            _chipCryo.Visible = showCryo;
+            if (showCryo) { _lblChipCryo.Text = $"{_sim.CryoStasisTimer:0.0}s"; anyIconChip = true; }
+
+            bool showLaser = _sim.Player.AntibodyLaserTimer > 0f;
+            _chipLaser.Visible = showLaser;
+            if (showLaser) { _lblChipLaser.Text = $"{_sim.Player.AntibodyLaserTimer:0.0}s"; anyIconChip = true; }
+
+            bool showHyper = _sim.Player.HyperScalpelTimer > 0f;
+            _chipHyper.Visible = showHyper;
+            if (showHyper) { _lblChipHyper.Text = $"{_sim.Player.HyperScalpelTimer:0.0}s"; anyIconChip = true; }
+
+            bool showAegis = _sim.Player.HasClotAegis;
+            _chipAegis.Visible = showAegis;
+            if (showAegis) { _lblChipAegis.Text = "1x"; anyIconChip = true; }
+
+            bool showMythic = _sim.ActiveMythicCores.Count > 0;
+            _chipMythic.Visible = showMythic;
+            if (showMythic) { _lblChipMythic.Text = $"x{_sim.ActiveMythicCores.Count}"; anyIconChip = true; }
+
+            _buffIconRow.Visible = anyIconChip;
 
             var chips = new List<string>(10);
-            if (_sim.Bosses.Count > 1) chips.Add($"BOSSES x{_sim.Bosses.Count}");
+            if (_sim.Bosses.Count > 1) chips.Add($"BOSS x{_sim.Bosses.Count}");
             string gimmickChip = _sim.ActiveBlueprint.Gimmick switch
             {
                 OrganGimmick.HeartbeatPulse => _sim.IsHeartbeatSurge ? "PULSE!" : "SYSTOLE",
@@ -1384,22 +1464,17 @@ namespace ImmuneVector
             };
             if (!string.IsNullOrEmpty(gimmickChip)) chips.Add(gimmickChip);
             if (_sim.ActiveBlueprint.Mutator != StageMutator.None) chips.Add(_sim.ActiveBlueprint.CombinedMutatorLabel());
-            if (_sim.IsApexOverdriveActive) chips.Add("APEX OVERDRIVE");
+            if (_sim.IsApexOverdriveActive) chips.Add("APEX");
             if (_sim.IsPhaseDashing) chips.Add("PHASE");
             if (_sim.HasMutation(MutationId.StaticWeb) && _sim.Player.IsCutting) chips.Add("WEB");
             if (_sim.IsFeverActive) chips.Add($"FEVER x2 {_sim.FeverTimer:0.0}s");
-            if (_sim.IsWitchTimeActive) chips.Add($"WITCH-TIME {_sim.WitchTimeTimer:0.0}s");
+            if (_sim.IsWitchTimeActive) chips.Add($"WITCH {_sim.WitchTimeTimer:0.0}s");
             if (_sim.ComboChain >= 2) chips.Add($"x{_sim.ComboChain}");
-            if (_sim.IsCryoFrozen) chips.Add($"CRYO {_sim.CryoStasisTimer:0.0}s");
-            if (_sim.Player.AntibodyLaserTimer > 0f) chips.Add($"LASR {_sim.Player.AntibodyLaserTimer:0.0}s");
-            if (_sim.Player.HyperScalpelTimer > 0f) chips.Add($"HYPR {_sim.Player.HyperScalpelTimer:0.0}s");
-            if (_sim.Player.HasClotAegis) chips.Add("AEGIS");
-            if (_sim.ActiveSplices.Count > 0) chips.Add($"SPLICES:{_sim.ActiveSplices.Count}");
-            if (_sim.ActiveMythicCores.Count > 0) chips.Add($"MYTHIC:{_sim.ActiveMythicCores.Count}");
+            if (_sim.ActiveSplices.Count > 0) chips.Add($"SPLICE:{_sim.ActiveSplices.Count}");
             if (_sim.IsBossEnraged) chips.Add("ENRAGED");
 
             _lblBuffs.Visible = chips.Count > 0;
-            _lblBuffs.Text = string.Join("  |  ", chips);
+            _lblBuffs.Text = string.Join(" | ", chips);
             _lblBuffs.AddThemeColorOverride("font_color",
                 _sim.IsFeverActive ? new Color(1.0f, 0.92f, 0.32f)
                 : _sim.IsWitchTimeActive ? new Color(0.84f, 0.62f, 1.0f)
@@ -1768,18 +1843,38 @@ namespace ImmuneVector
             _hudMidCol.AddThemeConstantOverride("separation", 1);
             var statusRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
             statusRow.AddThemeConstantOverride("separation", 12);
+            BioSpriteVault.EnsureLoaded();
+            float hudIcoSz = IsMobile ? 22f : 20f;
             _lblScore = CreateHudLabel("0   ENZ 0", 15, Colors.White, bold: true);
-            _lblLives = CreateHudLabel("HP 5", 15, new Color(1.0f, 0.36f, 0.50f), bold: true);
-            _lblShield = CreateHudLabel("SHD 100%", 13, new Color(0.38f, 0.95f, 1.0f), bold: true);
-            _lblClot = CreateHudLabel("CLOT RDY", 13, new Color(0.32f, 1.0f, 0.78f), bold: true);
             statusRow.AddChild(_lblScore);
-            statusRow.AddChild(_lblLives);
-            statusRow.AddChild(_lblShield);
-            statusRow.AddChild(_lblClot);
-            _lblBuffs = CreateHudLabel(string.Empty, 11, new Color(1.0f, 0.92f, 0.38f), bold: true);
+            var livesChip = CreateIconChip(BioSpriteVault.IconVitalHeart, "5/5", 16, new Color(1.0f, 0.44f, 0.58f), hudIcoSz, out _icoLives, out _lblLives);
+            var shieldChip = CreateIconChip(BioSpriteVault.IconClotShield, "100%", 14, new Color(0.38f, 0.95f, 1.0f), hudIcoSz, out _icoShield, out _lblShield);
+            var clotChip = CreateIconChip(BioSpriteVault.IconClotShield, "RDY", 14, new Color(0.32f, 1.0f, 0.78f), hudIcoSz, out _icoClot, out _lblClot);
+            statusRow.AddChild(livesChip);
+            statusRow.AddChild(shieldChip);
+            statusRow.AddChild(clotChip);
+
+            var buffRowWrap = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            buffRowWrap.AddThemeConstantOverride("separation", 10);
+            _buffIconRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, Visible = false };
+            _buffIconRow.AddThemeConstantOverride("separation", 8);
+            _chipCryo = CreateIconChip(BioSpriteVault.IconCryoFreeze, "5s", 12, new Color(0.45f, 0.96f, 1.0f), 17f, out _, out _lblChipCryo);
+            _chipLaser = CreateIconChip(BioSpriteVault.IconLaserBeam, "8s", 12, new Color(1.0f, 0.56f, 0.28f), 17f, out _, out _lblChipLaser);
+            _chipHyper = CreateIconChip(BioSpriteVault.IconHyperBolt, "6s", 12, new Color(1.0f, 0.88f, 0.32f), 17f, out _, out _lblChipHyper);
+            _chipAegis = CreateIconChip(BioSpriteVault.IconClotShield, "1x", 12, new Color(0.36f, 1.0f, 0.76f), 17f, out _, out _lblChipAegis);
+            _chipMythic = CreateIconChip(BioSpriteVault.IconMythicCore, "x1", 12, new Color(1.0f, 0.94f, 0.44f), 17f, out _, out _lblChipMythic);
+            _buffIconRow.AddChild(_chipCryo);
+            _buffIconRow.AddChild(_chipLaser);
+            _buffIconRow.AddChild(_chipHyper);
+            _buffIconRow.AddChild(_chipAegis);
+            _buffIconRow.AddChild(_chipMythic);
+
+            _lblBuffs = CreateHudLabel(string.Empty, 12, new Color(1.0f, 0.92f, 0.38f), bold: true);
             _lblBuffs.HorizontalAlignment = HorizontalAlignment.Center;
+            buffRowWrap.AddChild(_buffIconRow);
+            buffRowWrap.AddChild(_lblBuffs);
             _hudMidCol.AddChild(statusRow);
-            _hudMidCol.AddChild(_lblBuffs);
+            _hudMidCol.AddChild(buffRowWrap);
             _hudTopRow.AddChild(_hudMidCol);
 
             _btnFullscreen = CreateGlassButton("FULL", 28);
@@ -2150,15 +2245,17 @@ namespace ImmuneVector
             AddCompactRow(colBosses, "VIII. Renal Colossus - Prism cross", new Color(0.38f, 0.90f, 1.0f));
 
             var colNodes = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            colNodes.AddThemeConstantOverride("separation", 3);
-            colNodes.AddChild(CreateHudLabel("BIO-NODES & CORES", 13, new Color(1.0f, 0.88f, 0.42f), bold: true));
-            AddCompactRow(colNodes, "[CRYO] Freeze all threats", new Color(0.38f, 0.94f, 1.0f));
-            AddCompactRow(colNodes, "[LASR] Wall auto-laser", new Color(1.0f, 0.52f, 0.28f));
-            AddCompactRow(colNodes, "[HYPR] Turbo + Auto-Seal", new Color(1.0f, 0.86f, 0.30f));
-            AddCompactRow(colNodes, "[CLOT] 1-hit trail shield", new Color(0.36f, 1.0f, 0.72f));
-            AddCompactRow(colNodes, "[BOMB / TURT] Purge / Turret", new Color(0.86f, 0.52f, 1.0f));
-            AddCompactRow(colNodes, "[+1 HP] Renew +1 Life", new Color(1.0f, 0.34f, 0.58f));
-            AddCompactRow(colNodes, "[MYTHIC] Rare passive bio-core!", new Color(1.0f, 0.94f, 0.48f));
+            colNodes.AddThemeConstantOverride("separation", 4);
+            colNodes.AddChild(CreateHudLabel("BONUS ICONS & CORES", 13, new Color(1.0f, 0.88f, 0.42f), bold: true));
+            BioSpriteVault.EnsureLoaded();
+            AddIconGuideRow(colNodes, BioSpriteVault.IconVitalHeart, "Renew +1 Life / Max HP Bonus", new Color(1.0f, 0.44f, 0.64f));
+            AddIconGuideRow(colNodes, BioSpriteVault.IconCryoFreeze, "Freeze all threats & chase", new Color(0.38f, 0.94f, 1.0f));
+            AddIconGuideRow(colNodes, BioSpriteVault.IconHyperBolt, "Turbo speed + Auto-Cauterize", new Color(1.0f, 0.88f, 0.32f));
+            AddIconGuideRow(colNodes, BioSpriteVault.IconClotShield, "1-hit trail & chase shield", new Color(0.36f, 1.0f, 0.74f));
+            AddIconGuideRow(colNodes, BioSpriteVault.IconLaserBeam, "Wall auto-laser bolts", new Color(1.0f, 0.54f, 0.30f));
+            AddIconGuideRow(colNodes, BioSpriteVault.IconLysosomeBomb, "Purge viruses into Enzymes", new Color(0.88f, 0.52f, 1.0f));
+            AddIconGuideRow(colNodes, BioSpriteVault.IconBioTurret, "Deploy allied auto-turret", new Color(0.42f, 0.90f, 1.0f));
+            AddIconGuideRow(colNodes, BioSpriteVault.IconMythicCore, "Rare passive Mythic relic", new Color(1.0f, 0.94f, 0.48f));
 
             _guideCols.AddChild(colViruses);
             _guideCols.AddChild(colBosses);
@@ -2408,6 +2505,224 @@ namespace ImmuneVector
             lbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             parent.AddChild(lbl);
         }
+
+        private HBoxContainer CreateIconChip(Texture2D? tex, string text, int fontSize, Color color, float iconSize, out TextureRect ico, out Label lbl)
+        {
+            var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            row.AddThemeConstantOverride("separation", 3);
+            ico = new TextureRect
+            {
+                Texture = tex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                CustomMinimumSize = new Vector2(iconSize, iconSize),
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            lbl = CreateHudLabel(text, fontSize, color, bold: true);
+            row.AddChild(ico);
+            row.AddChild(lbl);
+            return row;
+        }
+
+        private void AddIconGuideRow(VBoxContainer parent, Texture2D? tex, string text, Color color)
+        {
+            var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Begin };
+            row.AddThemeConstantOverride("separation", 7);
+            var ico = new TextureRect
+            {
+                Texture = tex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                CustomMinimumSize = new Vector2(22, 22)
+            };
+            var lbl = CreateHudLabel(text, 13, color, bold: true);
+            lbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            lbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            row.AddChild(ico);
+            row.AddChild(lbl);
+            parent.AddChild(row);
+        }
+
+#if DEBUG
+        private void SeedShowcaseBioNodes()
+        {
+            float w = _sim.Board.Width;
+            float h = _sim.Board.Height;
+            _sim.BioNodes.Clear();
+            var list = new (BioNodeType Type, float Nx, float Ny)[]
+            {
+                (BioNodeType.VitalCell, 0.24f, 0.30f),
+                (BioNodeType.CryoStasis, 0.38f, 0.72f),
+                (BioNodeType.HyperScalpel, 0.56f, 0.26f),
+                (BioNodeType.ClotAegis, 0.76f, 0.68f),
+                (BioNodeType.AntibodyLaser, 0.68f, 0.28f),
+                (BioNodeType.LysosomeBomb, 0.22f, 0.66f),
+                (BioNodeType.BioTurret, 0.84f, 0.34f)
+            };
+            foreach (var item in list)
+            {
+                int gx = Math.Clamp((int)(w * item.Nx), 4, _sim.Board.Width - 5);
+                int gy = Math.Clamp((int)(h * item.Ny), 4, _sim.Board.Height - 5);
+                _sim.BioNodes.Add(new BioNodeEntity
+                {
+                    Type = item.Type,
+                    Cell = new GridPoint(gx, gy),
+                    Position = new Vec2(gx + 0.5f, gy + 0.5f)
+                });
+            }
+        }
+
+        private void TickTrailerChoreography(float dt)
+        {
+            // Keep trailer deterministic, silky-smooth, zero hitstop stalls during cuts
+            float step = Math.Clamp(dt, 1f / 120f, 1f / 30f);
+            _trailerTime += step;
+            float t = _trailerTime;
+            InputSnapshot snap = default;
+
+            if (t < 4.5f)
+            {
+                // Act 1: Stage 1 Cardiac Chamber showcasing ALL 7 Nano Banana bonus icons + Cauterize cut!
+                if (_trailerStageIdx != 0)
+                {
+                    _trailerStageIdx = 0;
+                    _sim.Boss.Position = new Vec2(_sim.Board.Width * 0.72f, _sim.Board.Height * 0.44f);
+                    _sim.Boss.Velocity = new Vec2(-8f, 6f);
+                    _sim.Player.GrantClotAegis();
+                    SeedShowcaseBioNodes();
+                }
+                if (t < 1.1f) snap = new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = false };
+                else if (t < 2.25f) snap = new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true };
+                else if (t < 3.45f) snap = new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true };
+                else snap = new InputSnapshot { MoveDir = CardinalDir.Down, OverdriveHeld = true };
+            }
+            else if (t < 8.5f)
+            {
+                // Act 2: Dramatic Red Trail-Chase escape + Fever sparks!
+                if (_trailerStageIdx != 1)
+                {
+                    _trailerStageIdx = 1;
+                    _sim.SetupStage(2, resetRun: false);
+                    _renderer.ApplySectorPalette(2);
+                    _sim.Phages.Clear();
+                    _sim.Player.GrantHyperScalpel(5.0f);
+                    SeedShowcaseBioNodes();
+                }
+                if (t < 5.3f) snap = new InputSnapshot { MoveDir = CardinalDir.Right };
+                else if (t < 6.4f) snap = new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true };
+                else if (t < 7.1f)
+                {
+                    snap = new InputSnapshot { MoveDir = CardinalDir.Right, OverdriveHeld = true };
+                    if (!_sim.TrailChase.Active && _sim.Player.TrailCells.Count >= 8)
+                    {
+                        var originCell = _sim.Player.TrailCells[2];
+                        var originPos = new Vec2(originCell.X + 0.5f, originCell.Y + 0.5f);
+                        _sim.TrailChase.Active = true;
+                        _sim.TrailChase.StartIndex = 2;
+                        _sim.TrailChase.HeadIndexFloat = 2f;
+                        _sim.TrailChase.Position = originPos;
+                        _sim.TrailChase.OriginPos = originPos;
+                        _sim.TrailChase.SpeedCellsPerSec = 26f;
+                        _sim.TrailChase.KillerName = "T4 PHAGE";
+                        _sim.TrailChase.CauseSummary = "RED CHASE CAUGHT YOUR TRAIL";
+                        _sim.TrailChase.CounterTip = "Hold BOOST to reach safety!";
+                        _sim.FrameEvents.Add(new SimEvent { Kind = "trail_chase_start", Position = originPos, Label = "RUN!" });
+                    }
+                }
+                else snap = new InputSnapshot { MoveDir = CardinalDir.Down, OverdriveHeld = true };
+            }
+            else if (t < 12.2f)
+            {
+                // Act 3: Stage 7 Hepatic Bio-Filter (Hepatic Hydra, Siphon Leech, Gravity Maw, Bile Vents, active Laser!)
+                if (_trailerStageIdx != 2)
+                {
+                    _trailerStageIdx = 2;
+                    _sim.SetupStage(7, resetRun: false);
+                    _renderer.ApplySectorPalette(7);
+                    _sim.Player.GrantAntibodyLaser(9.0f);
+                    _sim.GrantCryoStasis(0f);
+                    SeedShowcaseBioNodes();
+                }
+                if (t < 9.6f) snap = new InputSnapshot { MoveDir = CardinalDir.Right };
+                else if (t < 10.9f) snap = new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true };
+                else snap = new InputSnapshot { MoveDir = CardinalDir.Right, OverdriveHeld = true };
+            }
+            else if (t < 16.0f)
+            {
+                // Act 4: Stage 6 Marrow Citadel (3-Boss arena + Mythic Core icon + Marrow Crystals!)
+                if (_trailerStageIdx != 3)
+                {
+                    _trailerStageIdx = 3;
+                    _sim.SetupStage(6, resetRun: false);
+                    _renderer.ApplySectorPalette(6);
+                    _sim.Player.GrantHyperScalpel(6.0f);
+                    _sim.Player.GrantClotAegis();
+                    SeedShowcaseBioNodes();
+                }
+                if (t < 13.3f) snap = new InputSnapshot { MoveDir = CardinalDir.Left };
+                else if (t < 14.5f) snap = new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true };
+                else snap = new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true };
+            }
+            else if (t < 19.5f)
+            {
+                // Act 5: Stage 8 Renal Core (Renal Colossus prism cross + Osmotic Zones!)
+                if (_trailerStageIdx != 4)
+                {
+                    _trailerStageIdx = 4;
+                    _sim.SetupStage(8, resetRun: false);
+                    _renderer.ApplySectorPalette(8);
+                    _sim.Player.GrantAntibodyLaser(7.0f);
+                    _sim.GrantCryoStasis(3.5f);
+                    SeedShowcaseBioNodes();
+                }
+                if (t < 17.1f) snap = new InputSnapshot { MoveDir = CardinalDir.Right };
+                else if (t < 18.2f) snap = new InputSnapshot { MoveDir = CardinalDir.Up, OverdriveHeld = true };
+                else snap = new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true };
+            }
+            else if (t < 22.0f)
+            {
+                // Act 6: Holographic Mutation Lab Draft
+                if (_trailerStageIdx != 5)
+                {
+                    _trailerStageIdx = 5;
+                    _sim.GrantMutationDirectly(MutationId.CryoWake);
+                    _sim.BeginMutationDraft();
+                    SyncModalForPhase(_sim.Phase);
+                }
+                _renderer.TickVisuals(step * 0.6f);
+                return;
+            }
+            else if (t < 24.4f)
+            {
+                // Act 7: Clean v0.12.0 Title Screen finale
+                if (_trailerStageIdx != 6)
+                {
+                    _trailerStageIdx = 6;
+                    _sim.SetupStage(1, resetRun: true);
+                    _renderer.ApplySectorPalette(1);
+                    _modalPage = ModalSubPage.Main;
+                    SyncModalForPhase(SimPhase.Title);
+                }
+                _renderer.TickVisuals(step * 0.5f);
+                return;
+            }
+            else
+            {
+                GetTree().Quit();
+                return;
+            }
+
+            if (_sim.Phase == SimPhase.Playing)
+            {
+                _sim.Update(step, snap);
+                // Keep trailer alive if a random hazard grazes the player
+                if (_sim.Lives < 3) _sim.SetLivesForPreview(4);
+                DispatchFrameEvents();
+            }
+            _renderer.TickVisuals(step);
+            UpdateHud();
+        }
+#endif
 
         private Label CreateHudLabel(string text, int fontSize, Color color, bool bold = false)
         {

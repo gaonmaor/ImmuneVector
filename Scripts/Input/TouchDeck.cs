@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using ImmuneVector.Core;
+using ImmuneVector.Rendering;
 
 namespace ImmuneVector.InputSystem
 {
@@ -49,6 +50,7 @@ namespace ImmuneVector.InputSystem
         {
             MouseFilter = MouseFilterEnum.Ignore;
             _labelFont = GD.Load<Font>("res://Assets/Fonts/Rajdhani-Bold.ttf") ?? ThemeDB.FallbackFont;
+            BioSpriteVault.EnsureLoaded();
         }
 
         public void ConfigureArena(Rect2 arenaRect, float topHudHeight, BoardGrid board, float safeRight = 0f, float safeBottom = 0f)
@@ -270,32 +272,57 @@ namespace ImmuneVector.InputSystem
 
             // Sleek translucent bottom-right BOOST & CLOT pills (zero layout space stolen from arena!)
             Color boostFill = OverdriveHeld
-                ? new Color(1.0f, 0.78f, 0.18f, 0.46f)
-                : new Color(0.05f, 0.12f, 0.20f, 0.62f);
+                ? new Color(1.0f, 0.78f, 0.18f, 0.50f)
+                : new Color(0.05f, 0.12f, 0.20f, 0.68f);
             Color boostRing = OverdriveHeld
-                ? new Color(1.0f, 0.90f, 0.36f, 0.95f)
-                : new Color(0.95f, 0.72f, 0.26f, 0.68f);
+                ? new Color(1.0f, 0.90f, 0.36f, 0.98f)
+                : new Color(0.95f, 0.72f, 0.26f, 0.78f);
             DrawCircle(_boostCenter, _boostRadius, boostFill);
-            DrawArc(_boostCenter, _boostRadius, 0f, Mathf.Tau, 32, boostRing, 2.4f, true);
-            DrawCenteredLabel(_boostCenter, _diveMode == DiveMode.ModernPushToDive ? "BOOST" : "CUT", 12, Colors.White);
+            DrawArc(_boostCenter, _boostRadius, 0f, Mathf.Tau, 32, boostRing, 2.5f, true);
+            BioSpriteVault.EnsureLoaded();
+            if (BioSpriteVault.IconHyperBolt != null)
+            {
+                float iconSz = _boostRadius * 1.18f;
+                Vector2 iconPos = _boostCenter + new Vector2(0f, -_boostRadius * 0.16f);
+                BioVisualCraft.DrawRotatedSprite(this, BioSpriteVault.IconHyperBolt, iconPos, iconSz, 0f,
+                    OverdriveHeld ? Colors.White : new Color(1f, 0.96f, 0.85f, 0.95f));
+                DrawCenteredLabel(_boostCenter + new Vector2(0f, _boostRadius * 0.52f),
+                    _diveMode == DiveMode.ModernPushToDive ? "BOOST" : "CUT", 9, new Color(1f, 0.95f, 0.76f, 0.92f));
+            }
+            else
+            {
+                DrawCenteredLabel(_boostCenter, _diveMode == DiveMode.ModernPushToDive ? "BOOST" : "CUT", 12, Colors.White);
+            }
 
             bool ready = _abilityCooldownRatio <= 0.01f;
             Color pulseFill = _abilityActive
-                ? new Color(0.24f, 0.96f, 0.78f, 0.48f)
+                ? new Color(0.24f, 0.96f, 0.78f, 0.52f)
                 : ready
-                    ? new Color(0.05f, 0.18f, 0.24f, 0.66f)
-                    : new Color(0.04f, 0.07f, 0.12f, 0.52f);
+                    ? new Color(0.05f, 0.18f, 0.24f, 0.72f)
+                    : new Color(0.04f, 0.07f, 0.12f, 0.56f);
             Color pulseRing = ready || _abilityActive
-                ? new Color(0.28f, 0.98f, 0.84f, 0.88f)
-                : new Color(0.36f, 0.48f, 0.56f, 0.40f);
+                ? new Color(0.28f, 0.98f, 0.84f, 0.92f)
+                : new Color(0.36f, 0.48f, 0.56f, 0.44f);
             DrawCircle(_abilityCenter, _abilityRadius, pulseFill);
-            DrawArc(_abilityCenter, _abilityRadius, 0f, Mathf.Tau, 32, pulseRing, 2.2f, true);
+            DrawArc(_abilityCenter, _abilityRadius, 0f, Mathf.Tau, 32, pulseRing, 2.3f, true);
             if (!ready)
             {
                 float sweep = Mathf.Tau * (1f - _abilityCooldownRatio);
-                DrawArc(_abilityCenter, _abilityRadius - 3.5f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + sweep, 28, new Color(0.28f, 0.98f, 0.84f, 0.72f), 2.5f, true);
+                DrawArc(_abilityCenter, _abilityRadius - 3.5f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + sweep, 28, new Color(0.28f, 0.98f, 0.84f, 0.78f), 2.5f, true);
             }
-            DrawCenteredLabel(_abilityCenter, "CLOT", 12, ready ? Colors.White : new Color(0.7f, 0.78f, 0.84f, 0.68f));
+            if (BioSpriteVault.IconClotShield != null)
+            {
+                float iconSz = _abilityRadius * 1.16f;
+                Vector2 iconPos = _abilityCenter + new Vector2(0f, -_abilityRadius * 0.15f);
+                Color tint = ready || _abilityActive ? Colors.White : new Color(0.62f, 0.72f, 0.78f, 0.48f);
+                BioVisualCraft.DrawRotatedSprite(this, BioSpriteVault.IconClotShield, iconPos, iconSz, 0f, tint);
+                DrawCenteredLabel(_abilityCenter + new Vector2(0f, _abilityRadius * 0.52f),
+                    "CLOT", 9, ready || _abilityActive ? new Color(0.75f, 1f, 0.92f, 0.92f) : new Color(0.65f, 0.74f, 0.80f, 0.65f));
+            }
+            else
+            {
+                DrawCenteredLabel(_abilityCenter, "CLOT", 12, ready ? Colors.White : new Color(0.7f, 0.78f, 0.84f, 0.68f));
+            }
         }
 
         private void DrawCenteredLabel(Vector2 center, string text, int size, Color color)

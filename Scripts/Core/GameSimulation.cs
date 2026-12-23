@@ -2419,6 +2419,12 @@ namespace ImmuneVector.Core
             }
         }
 
+        public void GrantCryoStasis(float seconds) => CryoStasisTimer = seconds;
+
+#if DEBUG
+        public void SetLivesForPreview(int lives) => Lives = Math.Clamp(lives, 1, Math.Max(lives, RunMaxLives));
+#endif
+
         private void ApplyBioNode(BioNodeEntity node)
         {
             string label = node.Type switch
@@ -2483,6 +2489,7 @@ namespace ImmuneVector.Core
                         ? "life_up"
                         : "bionode_pickup",
                 Position = node.Position,
+                Value = (int)node.Type + 1,
                 Label = label
             });
         }

@@ -3,14 +3,14 @@
 ## 1. Project Settings (itch.io Dashboard)
 * **Title:** `Immune Vector`
 * **Project URL slug:** `immunue-vector` *(existing live URL: `https://gaonmaor.itch.io/immunue-vector`)*
-* **Short description / tagline:** `Roguelike Volfied: 12 viruses, 24 multi-rank mutations, 11 Apex Splices, endless Overclocks & 4-boss escalation!`
+* **Short description / tagline:** `Roguelike Volfied: glowing bonus icons, 12 viruses, 24 multi-rank mutations, endless Overclocks & 4-boss escalation!`
 * **Classification:** `Games`
 * **Kind of project:** `HTML` *(Play directly in browser + downloadable Windows ZIP & Android APK!)*
 * **Embed options (itch.io HTML5):**
-  * Upload `dist/ImmuneVector_v0.11.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
+  * Upload `dist/ImmuneVector_v0.12.0_Web_HTML5.zip` and check **"This file will be played in the browser"**
   * Viewport dimensions: `1280 × 720`, **"Mobile friendly"** checked
   * **SharedArrayBuffer:** Leave **UNCHECKED** (single-threaded AOT WASM — works everywhere with zero header restrictions!)
-* **Release status:** `In development` *(v0.11.0)*
+* **Release status:** `In development` *(v0.12.0)*
 * **Pricing:** `$0 or donate` → Uncheck "Accept donations" (100% Free)
 * **Genre:** `Action`
 * **Tags (up to 10):** `volfied`, `qix`, `arcade`, `retro`, `action`, `roguelite`, `2d`, `godot`, `microscopic`, `controller-support`
@@ -25,7 +25,20 @@
 
 **Immune Vector** is a modern roguelike **Volfied** reimagining set inside a bioluminescent dark-field microscope, crafted by **Wonky Wolf Games**. Pilot an agile **Nanobot Scalpel** across 8 living organs — carve out territory, permanently cauterize viral tissue, trap mutating viruses, outrun the blazing **red trail-chase line**, and reclaim 80%+ of every slide!
 
-*Completely free (`v0.11.0`) — playable right in your browser (HTML5/WebAssembly), plus downloadable **Android APK** and **Windows 64-bit** builds!*
+*Completely free (`v0.12.0`) — playable right in your browser (HTML5/WebAssembly), plus downloadable **Android APK** and **Windows 64-bit** builds!*
+
+---
+
+### ✦ Visual Bonus Icons & Mobile Clarity (`v0.12.0`)
+Built directly from player feedback on phones! Every power-up, floating pickup callout, HUD indicator, active buff chip, and touch control (**BOOST** / **CLOT**) now displays a bespoke **glowing bioluminescent icon** instead of tiny text:
+* **Heart:** Renew `+1 Life` / HP HUD indicator
+* **Ice Crystal:** **Cryo-Stasis** freeze wave
+* **Lightning Bolt:** **Hyper-Scalpel** turbo speed & auto-cauterize / Touch **BOOST** button
+* **Emerald Shield:** **Clot-Aegis** trail & chase shield / Shield HUD / Touch **CLOT** button
+* **Plasma Crosshair:** **Antibody Laser** auto-bolts
+* **Bio-Bomb:** **Lysosome Purge** virus vaporizer
+* **Micro-Turret:** Permanent allied **Bio-Turret**
+* **Relic Crown:** Rare **Mythic Bio-Core** passive relics
 
 ---
 
@@ -36,8 +49,8 @@
 
 ---
 
-### ✦ 8 Living Organ Sectors, Gimmicks & Multi-Bosses (1 to 3 Bosses!)
-Stages escalate from single-boss openings into **2-boss duels** and **3-boss finales**, with Cycle 2+ Stage Mutators beyond Stage 8. Isolate any smaller boss pocket during a slice to excise that boss for **`+3,500`** bonus and stun the survivors!
+### ✦ 8 Living Organ Sectors, Gimmicks & Multi-Bosses (1 to 4 Bosses!)
+Stages escalate from single-boss openings into **2-boss duels**, **3-boss finales**, and **4-boss Cycle 3+ climaxes**, with Dual Stage Mutators from Stage 13+. Isolate any smaller boss pocket during a slice to excise that boss for **`+3,500`** bonus and stun the survivors!
 * **I. Cardiac Chamber (`SYSTOLIC PULSE`):** Rhythmic heartbeat surges accelerate viruses — slice on the beat for `+35%` score.
 * **II. Vascular Artery (`ARTERIAL CURRENT`):** Directional bloodstream currents drift spores and reverse every 9 seconds.
 * **III. Pulmonary Alveoli (`TOXIC MIASMA`):** Drifting spore clouds drain shield on contact — enclose them to purify for jackpot Enzymes.
@@ -98,30 +111,33 @@ Enclose floating hexagonal **Bio-Nodes** inside your cuts to trigger instant upg
 
 ### ✦ Install Instructions
 * **Browser (HTML5 / WebAssembly):** Click **Run game** directly on this page!
-* **Android (ARM64 APK):** Download `ImmuneVector_v0.11.0.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
-* **Windows (64-bit):** Download `ImmuneVector_v0.11.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
+* **Android (ARM64 APK):** Download `ImmuneVector_v0.12.0.apk`, open it on your Android device, and allow installing from unknown sources if prompted.
+* **Windows (64-bit):** Download `ImmuneVector_v0.12.0_Win64.zip`, extract, and run `ImmuneVector.exe`. *(Portable — no installer required!)*
 
 ---
 
 ### ✦ Feedback Wanted!
-*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.11.0` Endless Evolution & 12 Virus Species** release — drop a comment with your high score, build, or feedback!
+*Immune Vector* is the second indie game from **Wonky Wolf Games** (creators of *Wyrm-Morph*). This is our playable **`v0.12.0` Visual Bonus Icons & Mobile Clarity** release — drop a comment with your high score, build, or feedback!
 
 ---
 
 ## 3. Ready-to-Upload Media Assets
 * **Cover Image (`630×500`):** `store_kit/itch/immune_vector_cover_630x500.png`
 * **Studio Avatar (`512×512`):** `store_kit/itch/wonky_wolf_avatar_512x512.png`
+* **Animated Gameplay Trailer GIF:** `store_kit/itch/immune_vector_trailer.gif` *(embedded near top of page description & first gallery slot!)*
+* **Full 60 FPS Trailer Video (MP4, Google Drive):** `store_kit/video/ImmuneVector_v0.12.0_Trailer.mp4`
 * **Build Files:**
-  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.11.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
-  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.11.0.apk` *(Platform: Android)*
-  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.11.0_Win64.zip` *(Platform: Windows)*
-* **Fresh `v0.10.0` Screenshots (`store_kit/screenshots/`):**
-  1. `01_title_menu.png` — Title menu (`v0.10.0`)
-  2. `02_action_viruses.png` — Cardiac Chamber action & cutting filament
+  * **Browser / HTML5 (WebAssembly):** `dist/ImmuneVector_v0.12.0_Web_HTML5.zip` *(check "This file will be played in the browser")*
+  * **Android (ARM64 APK):** `dist/ImmuneVector_v0.12.0.apk` *(Platform: Android)*
+  * **Windows 64-bit Standalone:** `dist/ImmuneVector_v0.12.0_Win64.zip` *(Platform: Windows)*
+* **Fresh `v0.12.0` Screenshots (`store_kit/screenshots/`):**
+  1. `01_title_menu.png` — Title menu (`v0.12.0`)
+  2. `02_action_viruses.png` — Cardiac Chamber action with glowing Nano Banana bonus icons & icon HUD
   3. `03_cauterize_cut.png` — Permanent Cauterize armor wave & Fever mode
   4. `04_mutation_draft.png` — Holographic prism-foil Mutation Lab draft
-  5. `05_stage6_multiboss.png` — Marrow Citadel 3-boss arena & Mythic Core
+  5. `05_stage6_multiboss.png` — Marrow Citadel 3-boss arena & Mythic Core icon
   6. `06_stage3_pulmonary.png` — Pulmonary Alveoli & Toxic Miasma
   7. `07_stage7_hepatic.png` — Hepatic Bio-Filter, Hepatic Hydra & Bile Vents
   8. `08_stage8_renal.png` — Renal Core, Renal Colossus & Osmotic Zones
   9. `09_leaderboard.png` — Hall of Vectors Top-10 Leaderboard
+  10. `10_field_guide_icons.png` — Field Guide with full 8-icon visual legend

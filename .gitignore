@@ -10,3 +10,5 @@ Thumbs.db
 bin-web/
 obj-web/
 *.csproj.old
+store_kit/video/*.avi
+store_kit/video/*.mp4

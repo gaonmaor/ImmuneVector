@@ -54,6 +54,7 @@ namespace ImmuneVector.Tests
             Run("New v0.11.0 virus species (Siphon Leech, Gravity Maw, Scarab Slicer, Mirror Prism) work", TestNewV011VirusSpeciesBehaviors);
             Run("Multi-rank mutations (Lv.1-3), 4 new Apex Splices & Endless Overclocks never run out", TestMultiRankMutationsNewSplicesAndEndlessOverclock);
             Run("Zero-plateau endless escalation, Dual Mutators, 4-boss Cycle 3 & Apex Overdrive", TestEndlessEscalationDualMutatorsAndApexOverdrive);
+            Run("Bio-Node collection emits matching BioNodeType icon value", TestBioNodeIconEventValues);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
@@ -1619,6 +1620,51 @@ namespace ImmuneVector.Tests
             sim.Update(0.02f, new InputSnapshot());
             Assert(sim.Board.ClearedPercent >= 70f && sim.IsApexOverdriveActive,
                 $"Stage 8 >=70% clearance must trigger Apex Overdrive (cleared={sim.Board.ClearedPercent:0.1}%, active={sim.IsApexOverdriveActive})");
+        }
+
+        private static void TestBioNodeIconEventValues()
+        {
+            foreach (BioNodeType type in Enum.GetValues(typeof(BioNodeType)))
+            {
+                var sim = new GameSimulation(new GameConfig { GridWidth = 40, GridHeight = 40 }, seed: 1201 + (int)type);
+                sim.StartNewRun();
+                sim.Phages.Clear(); sim.Viruses.Clear(); sim.Hazards.Clear(); sim.BioNodes.Clear();
+                sim.Boss.Position = new Vec2(32f, 20f);
+                sim.Boss.Velocity = new Vec2(0f, 0f);
+                sim.BioNodes.Add(new BioNodeEntity
+                {
+                    Type = type,
+                    Cell = new GridPoint(6, 12),
+                    Position = new Vec2(6.5f, 12.5f)
+                });
+                // Slice a clean left-side rectangle from the left perimeter (X=0) enclosing (6, 12)
+                for (int i = 0; i < 80 && sim.Player.GridPos.X > 0; i++)
+                    sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left });
+                for (int i = 0; i < 80 && sim.Player.GridPos.Y > 8; i++)
+                    sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Up });
+                for (int i = 0; i < 80 && sim.Player.GridPos.X < 14; i++)
+                    sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Right, OverdriveHeld = true });
+                for (int i = 0; i < 80 && sim.Player.GridPos.Y < 20; i++)
+                    sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Down, OverdriveHeld = true });
+                string expectedKind = type == BioNodeType.LysosomeBomb
+                    ? "lysosome_bomb"
+                    : type == BioNodeType.VitalCell
+                        ? "life_up"
+                        : "bionode_pickup";
+                SimEvent? matched = null;
+                for (int i = 0; i < 80 && sim.Player.IsCutting; i++)
+                {
+                    sim.Update(0.025f, new InputSnapshot { MoveDir = CardinalDir.Left, OverdriveHeld = true });
+                    foreach (var ev in sim.FrameEvents)
+                    {
+                        if (ev.Kind == expectedKind)
+                            matched = ev;
+                    }
+                }
+                Assert(sim.BioNodes.Count == 0, $"Expected BioNode {type} to be captured by cut (remaining={sim.BioNodes.Count})");
+                Assert(matched != null && (int)matched.Value == (int)type + 1,
+                    $"Expected event {expectedKind} with Value={(int)type + 1}, got {matched?.Kind} / {matched?.Value}");
+            }
         }
     }
 }

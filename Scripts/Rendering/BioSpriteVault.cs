@@ -5,7 +5,7 @@ namespace ImmuneVector.Rendering
 {
     /// <summary>
     /// Zero-GC registry of Immune Vector's 22 hand-painted bioluminescent dark-field sprites
-    /// (modeled after Wyrm-Morph's SpriteVault) paired with living_sprite.gdshader.
+    /// plus 8 Nano Banana bonus/HUD icons (modeled after Wyrm-Morph's SpriteVault) paired with living_sprite.gdshader.
     /// </summary>
     public static class BioSpriteVault
     {
@@ -35,6 +35,16 @@ namespace ImmuneVector.Rendering
         public static Texture2D? BossPrionCrystal { get; private set; }
         public static Texture2D? BossHepaticHydra { get; private set; }
         public static Texture2D? BossRenalColossus { get; private set; }
+
+        // Nano Banana Bioluminescent Bonus & HUD Icons
+        public static Texture2D? IconVitalHeart { get; private set; }
+        public static Texture2D? IconCryoFreeze { get; private set; }
+        public static Texture2D? IconHyperBolt { get; private set; }
+        public static Texture2D? IconClotShield { get; private set; }
+        public static Texture2D? IconLaserBeam { get; private set; }
+        public static Texture2D? IconLysosomeBomb { get; private set; }
+        public static Texture2D? IconBioTurret { get; private set; }
+        public static Texture2D? IconMythicCore { get; private set; }
 
         public static Shader? LivingSpriteShader { get; private set; }
 
@@ -68,7 +78,32 @@ namespace ImmuneVector.Rendering
             BossHepaticHydra  = LoadTex("res://Assets/Sprites/entities/boss_hepatic_hydra.png");
             BossRenalColossus = LoadTex("res://Assets/Sprites/entities/boss_renal_colossus.png");
 
+            IconVitalHeart   = LoadTex("res://Assets/Sprites/icons/icon_vital_heart.png");
+            IconCryoFreeze   = LoadTex("res://Assets/Sprites/icons/icon_cryo_freeze.png");
+            IconHyperBolt    = LoadTex("res://Assets/Sprites/icons/icon_hyper_bolt.png");
+            IconClotShield   = LoadTex("res://Assets/Sprites/icons/icon_clot_shield.png");
+            IconLaserBeam    = LoadTex("res://Assets/Sprites/icons/icon_laser_beam.png");
+            IconLysosomeBomb = LoadTex("res://Assets/Sprites/icons/icon_lysosome_bomb.png");
+            IconBioTurret    = LoadTex("res://Assets/Sprites/icons/icon_bio_turret.png");
+            IconMythicCore   = LoadTex("res://Assets/Sprites/icons/icon_mythic_core.png");
+
             LivingSpriteShader = GD.Load<Shader>("res://Shaders/living_sprite.gdshader");
+        }
+
+        public static Texture2D? ForBioNode(BioNodeType type)
+        {
+            EnsureLoaded();
+            return type switch
+            {
+                BioNodeType.CryoStasis    => IconCryoFreeze,
+                BioNodeType.HyperScalpel  => IconHyperBolt,
+                BioNodeType.ClotAegis     => IconClotShield,
+                BioNodeType.AntibodyLaser => IconLaserBeam,
+                BioNodeType.LysosomeBomb  => IconLysosomeBomb,
+                BioNodeType.BioTurret     => IconBioTurret,
+                BioNodeType.VitalCell     => IconVitalHeart,
+                _ => null
+            };
         }
 
         public static Texture2D? ForVirus(VirusKind kind)
